@@ -6,8 +6,6 @@ It runs on your own computer and only reads from KTH GitHub. It can't create, ch
 
 ![The dashboard with sample data: a grid of made-up students and their grades on nine tasks](docs/screenshot.png)
 
-*Sample data: the students and grades in this picture are made up.*
-
 ## What you need
 
 - macOS, Linux or Windows
