@@ -20,16 +20,13 @@ make settings
 open -e ~/.config/inda-dashboard/settings.json
 ```
 
-**2. Fill it in.** Add your KTH GitHub login and the full path to your student list. The path can start with `~/`.
+**2. Fill it in.** Add the full path to your student list. The path can start with `~/`.
 
 ```json
 {
-  "teachers": ["your-login"],
   "students_file": "~/inda/students.txt"
 }
 ```
-
-`teachers` lets the dashboard tell a teacher's comments from a student's. If others also comment on your students' komps, add their logins too, separated by commas.
 
 The file is outside the project, so updating the project never touches it.
 
@@ -58,6 +55,8 @@ Each row is a student and each column is a task. Hover over a cell for details, 
 
 Grades come from issues titled exactly `Pass`, `Komp` or `Fail`. Upper or lower case doesn't matter.
 
+A komp counts as answered when the last comment on it is from the student who owns the repo. A comment from you or any other TA starts a new week for the student to answer.
+
 ## Update the grades
 
 The dashboard only contacts GitHub when you press **Sync**. Between syncs it shows what it saved last time.
@@ -85,7 +84,6 @@ It is then always at http://127.0.0.1:4748. After changing the code, run `make i
 | "couldn't read the student list" | Check `students_file` in your settings, then sync again. |
 | "GitHub rejected the token" | Your repobee token is wrong or has expired. Replace it in the repobee config. |
 | "couldn't reach gits-15.sys.kth.se" | Check that your network can reach KTH. |
-| Your own comments count as answers | Check `teachers` in your settings. |
 | A code change doesn't show up | An old copy may still be running. Stop it, or run `make install` if you use autostart. |
 
 With autostart on, the log is at `~/.cache/inda-dashboard/dashboard.log`.

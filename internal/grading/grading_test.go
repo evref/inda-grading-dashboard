@@ -71,11 +71,10 @@ func TestKompFlags(t *testing.T) {
 		{"student answered beats overdue", komp(&Comment{"alice", t0.Add(day)}), t0.Add(30 * day), true, false},
 		{"teacher comment restarts the clock", komp(&Comment{"carol", t0.Add(3 * day)}), t0.Add(9 * day), false, false},
 		{"a week after the teacher comment", komp(&Comment{"dave", t0.Add(3 * day)}), t0.Add(10 * day), false, true},
-		{"teacher logins ignore case", komp(&Comment{"Carol", t0.Add(3 * day)}), t0.Add(4 * day), false, false},
-		{"another TA counts as the student", komp(&Comment{"someta", t0.Add(day)}), t0.Add(2 * day), true, false},
+		{"student login ignores case", komp(&Comment{"Alice", t0.Add(3 * day)}), t0.Add(4 * day), true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, o := KompFlags(tc.k, []string{"carol", "dave"}, tc.now)
+			a, o := KompFlags(tc.k, "alice", tc.now)
 			if a != tc.answered || o != tc.overdue {
 				t.Errorf("got answered=%v overdue=%v", a, o)
 			}

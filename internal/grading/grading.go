@@ -3,7 +3,6 @@ package grading
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -42,13 +41,6 @@ type Issue struct {
 type Comment struct {
 	Author    string    `json:"author"`
 	CreatedAt time.Time `json:"created_at"`
-}
-
-// IsTeacher reports whether login is one of teachers (Settings.Teachers), whose
-// comments mean the komp is waiting on the student. A last comment by anyone else
-// means the student has answered (spec 3.4).
-func IsTeacher(login string, teachers []string) bool {
-	return slices.ContainsFunc(teachers, func(t string) bool { return strings.EqualFold(login, t) })
 }
 
 // IsGradingTitle reports whether an issue title is a grade.
@@ -95,13 +87,14 @@ func IsOverdue(since, now time.Time) bool {
 }
 
 // KompFlags works out the outlines of a cell whose open grading issue is the
-// komp k (spec 3.4). The student has answered when the last comment isn't a
-// teacher's, and that takes priority over overdue. Otherwise the komp is overdue
-// a week after it was opened or after the last teacher comment, whichever is later.
-func KompFlags(k Issue, teachers []string, now time.Time) (answered, overdue bool) {
+// komp k in student's repo (spec 3.4). The student has answered when the last
+// comment is theirs, and that takes priority over overdue. Anyone else who can
+// comment there is a teacher, so otherwise the komp is overdue a week after it was
+// opened or last commented on, whichever is later.
+func KompFlags(k Issue, student string, now time.Time) (answered, overdue bool) {
 	since := k.CreatedAt
 	if c := k.LastComment; c != nil {
-		if !IsTeacher(c.Author, teachers) {
+		if strings.EqualFold(c.Author, student) {
 			return true, false
 		}
 		if c.CreatedAt.After(since) {

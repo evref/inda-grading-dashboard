@@ -93,7 +93,7 @@ type State struct {
 }
 
 // BuildCellView applies the status, answered, overdue and click rules to one cell.
-func BuildCellView(c snapshot.Cell, teachers []string, now time.Time) CellView {
+func BuildCellView(c snapshot.Cell, now time.Time) CellView {
 	status, open := grading.CellStatus(c.Issues)
 	v := CellView{Student: c.Student, Task: c.Task, Status: status, RepoExists: c.RepoExists, Issues: c.Issues}
 	if v.Issues == nil {
@@ -103,7 +103,7 @@ func BuildCellView(c snapshot.Cell, teachers []string, now time.Time) CellView {
 	case open != nil:
 		v.URL = open.URL
 		if status == grading.StatusKomp {
-			v.Answered, v.Overdue = grading.KompFlags(*open, teachers, now)
+			v.Answered, v.Overdue = grading.KompFlags(*open, c.Student, now)
 		}
 	case c.RepoExists:
 		v.URL = c.RepoURL + "/issues"
@@ -141,7 +141,7 @@ func (s *Server) state() State {
 	}
 	st.Org, st.Students, st.Tasks = shown.Org, shown.Students, shown.Tasks
 	for i, c := range shown.Cells {
-		v := BuildCellView(c, set.Teachers, now)
+		v := BuildCellView(c, now)
 		v.Fetching = s.live != nil && s.fetching[i]
 		if v.Answered {
 			st.Counts.Answered++

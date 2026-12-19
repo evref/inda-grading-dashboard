@@ -53,11 +53,11 @@ A student with no repo for a task shows as an empty cell. Its hover text says th
 
 ### 3.4 Answered and overdue komp
 
-A **teacher** is one of the GitHub logins in `teachers` in the settings (section 7, case-insensitive). Nobody else counts as a teacher, and no logins are built in.
+Task repos are named `<kth-id>-task-<n>`, and the KTH id is the student's GitHub login. The only student with access to a repo is its own, so a comment by anyone else is a teacher's. No list of teachers is needed.
 
-A cell with status Komp has **the student answered** when the last comment on its open `Komp` issue was written by someone who isn't a teacher. This takes priority: such a cell is never overdue.
+A cell with status Komp has **the student answered** when the last comment on its open `Komp` issue was written by the repo's own student (case-insensitive). This takes priority: such a cell is never overdue.
 
-Otherwise the komp is waiting on the student, and it is **overdue** when 7 × 24 hours or more have passed since the later of the issue being created and the last teacher comment.
+Otherwise the komp is waiting on the student, and it is **overdue** when 7 × 24 hours or more have passed since the later of the issue being created and the last comment.
 
 - Answered cells stay yellow and get a blue border (`--answered`: strong blue in light mode, light blue in dark mode).
 - Overdue cells stay yellow and get a clearly visible border (`--overdue`: dark rust in light mode, white in dark mode, because orange is hard to see on yellow).
@@ -99,7 +99,7 @@ The legend under the grid explains every state: Pass, Komp, Komp with the studen
 
 Steps:
 
-1. Read the repobee config and roster.
+1. Read the settings, the repobee config and the roster.
 2. `GET /orgs/{org}/repos` (all pages, at most 8 at a time once the first page says how many there are) to find roster students' task repos and discover tasks.
 3. `GET /repos/{org}/{repo}/issues?state=all&per_page=100` (all pages) for each repo being fetched, with at most 8 requests at a time. Skip anything with a `pull_request` field.
 4. For each open `Komp` issue with comments, `GET /repos/{org}/{repo}/issues/{n}/comments?per_page=100` (all pages) and keep the newest comment's author and time.
@@ -139,7 +139,6 @@ Each TA's own settings are in `~/.config/inda-dashboard/settings.json`, outside 
 
 | Key | Use |
 |---|---|
-| `teachers` | Required. List of GitHub logins that count as teachers (section 3.4): the TA's own, and anyone else whose comments should count |
 | `students_file` | Required. The roster path, absolute or starting with `~/`. Repobee's own `students_file` can't be used because it is relative. `--students <path>` replaces it for one run |
 | `workbench_url` | Optional `http` or `https` address. The page header shows an **Assessment workbench** link to it, and no link without it |
 

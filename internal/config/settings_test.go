@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -22,18 +21,17 @@ func TestLoadSettings(t *testing.T) {
 		want                 Settings
 		wantErr              string
 	}{
-		{"complete", `{"teachers":[" carol ", "dave", ""],"students_file":"/s.txt","workbench_url":"http://127.0.0.1:4749/"}`, "",
-			Settings{[]string{"carol", "dave"}, "/s.txt", "http://127.0.0.1:4749/"}, ""},
-		{"home folder", `{"teachers":["carol"],"students_file":"~/s.txt"}`, "", Settings{[]string{"carol"}, filepath.Join(home, "s.txt"), ""}, ""},
-		{"flag replaces the file", `{"teachers":["carol"],"students_file":"/s.txt"}`, "other.txt", Settings{[]string{"carol"}, "other.txt", ""}, ""},
-		{"flag makes the key optional", `{"teachers":["carol"]}`, "/o.txt", Settings{[]string{"carol"}, "/o.txt", ""}, ""},
-		{"not filled in", `{"teachers":[""],"students_file":""}`, "", Settings{}, "teachers and students_file"},
-		{"no teachers", `{"students_file":"/s.txt"}`, "", Settings{}, "fill in teachers in"},
-		{"relative path", `{"teachers":["carol"],"students_file":"s.txt"}`, "", Settings{}, "full path"},
-		{"misspelled key", `{"teachers":["carol"],"student_file":"/s.txt"}`, "", Settings{}, "student_file"},
-		{"not JSON", `teachers = carol`, "", Settings{}, "isn't valid"},
-		{"trailing text", `{"teachers":["carol"],"students_file":"/s.txt"} x`, "", Settings{}, "isn't valid"},
-		{"script link", `{"teachers":["carol"],"students_file":"/s.txt","workbench_url":"javascript:alert(1)"}`, "", Settings{}, "workbench_url"},
+		{"complete", `{"students_file":"/s.txt","workbench_url":"http://127.0.0.1:4749/"}`, "",
+			Settings{"/s.txt", "http://127.0.0.1:4749/"}, ""},
+		{"home folder", `{"students_file":"~/s.txt"}`, "", Settings{filepath.Join(home, "s.txt"), ""}, ""},
+		{"flag replaces the file", `{"students_file":"/s.txt"}`, "other.txt", Settings{"other.txt", ""}, ""},
+		{"not filled in", `{"students_file":""}`, "", Settings{}, "fill in students_file in"},
+		{"flag makes the key optional", `{}`, "/o.txt", Settings{"/o.txt", ""}, ""},
+		{"relative path", `{"students_file":"s.txt"}`, "", Settings{}, "full path"},
+		{"misspelled key", `{"student_file":"/s.txt"}`, "", Settings{}, "student_file"},
+		{"not JSON", `students_file = /s.txt`, "", Settings{}, "isn't valid"},
+		{"trailing text", `{"students_file":"/s.txt"} x`, "", Settings{}, "isn't valid"},
+		{"script link", `{"students_file":"/s.txt","workbench_url":"javascript:alert(1)"}`, "", Settings{}, "workbench_url"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,7 +39,7 @@ func TestLoadSettings(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := LoadSettings(path, tc.students)
-			if !reflect.DeepEqual(got, tc.want) {
+			if got != tc.want {
 				t.Errorf("got %+v, want %+v", got, tc.want)
 			}
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {

@@ -12,15 +12,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
 // Settings is what each TA sets for themselves, outside the repo (spec 7).
 type Settings struct {
-	Teachers     []string `json:"teachers"`      // GitHub logins, usually just the TA's own (spec 3.4)
-	StudentsFile string   `json:"students_file"` // absolute, or starting with ~/
-	WorkbenchURL string   `json:"workbench_url"` // optional: shows the workbench link
+	StudentsFile string `json:"students_file"` // absolute, or starting with ~/
+	WorkbenchURL string `json:"workbench_url"` // optional: shows the workbench link
 }
 
 // SettingsPath is where the settings file is.
@@ -52,22 +50,11 @@ func LoadSettings(path, students string) (Settings, error) {
 		return Settings{}, fmt.Errorf("%s isn't valid: unexpected text after the settings", path)
 	}
 
-	for i, t := range s.Teachers {
-		s.Teachers[i] = strings.TrimSpace(t)
-	}
-	s.Teachers = slices.DeleteFunc(s.Teachers, func(t string) bool { return t == "" })
 	if students != "" {
 		s.StudentsFile = students
 	}
-	var missing []string
-	if len(s.Teachers) == 0 {
-		missing = append(missing, "teachers")
-	}
 	if s.StudentsFile == "" {
-		missing = append(missing, "students_file")
-	}
-	if len(missing) > 0 {
-		return Settings{}, fmt.Errorf("fill in %s in %s", strings.Join(missing, " and "), path)
+		return Settings{}, fmt.Errorf("fill in students_file in %s", path)
 	}
 
 	if rest, ok := strings.CutPrefix(s.StudentsFile, "~/"); ok {

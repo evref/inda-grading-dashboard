@@ -17,9 +17,9 @@ A local, read-only dashboard of INDA grading status per student and task. It is 
 ## Set it up for a user
 
 1. Check the prerequisites: macOS, `go version` at least the version in `go.mod`, and that `~/Library/Application Support/repobee/config.ini` exists. If it doesn't, the user must set up repobee; don't ask them to paste a token into the chat.
-2. Ask the user for their KTH GitHub login and the absolute path of their student list (one KTH id per line, blank lines ignored, no comments or extra columns). You don't need to read the list yourself.
+2. Ask the user for the absolute path of their student list (one KTH id per line, the same as the student's GitHub login, blank lines ignored, no comments or extra columns). You don't need to read the list yourself.
 3. Run `make settings`. It creates `~/.config/inda-dashboard/settings.json` and never overwrites an existing one.
-4. Fill in `teachers` (a list with at least the user's own login) and `students_file` there. The path must be absolute or start with `~/`.
+4. Fill in `students_file` there. The path must be absolute or start with `~/`.
 5. Run `make test && make build`.
 6. Start it with `./inda-dashboard --no-open`. It blocks, so run it in the background. Check it with `curl -s http://127.0.0.1:4748/_inda/identity`, which answers `{"name":"inda-dashboard"}`.
 7. Ask the user to open http://127.0.0.1:4748 and press **Sync**. Settings problems show on the page at once. A missing repobee config or student list is only reported by the sync.
@@ -33,7 +33,6 @@ Setup needs no source edits. Never put a user's login or paths in tracked files.
 
 | Key | Use |
 |---|---|
-| `teachers` | Required. List of GitHub logins whose comments count as a teacher's; normally the TA's own. No logins are built in |
 | `students_file` | Required. `--students <path>` replaces it for a single run |
 | `workbench_url` | Optional. Shows an **Assessment workbench** link to a separate local program that isn't in this repo. Leave it out unless the user has that program |
 
@@ -62,7 +61,7 @@ Standard Go layout: the command is in `cmd/`, everything else in packages under 
 | `cmd/inda-dashboard/main.go` | Flags, wiring, startup and shutdown |
 | `internal/config/settings.go` | The TA's own settings file |
 | `internal/config/repobee.go` | Repobee config and student list |
-| `internal/grading/` | Grading rules: teacher check, titles, cell status, answered and overdue |
+| `internal/grading/` | Grading rules: titles, cell status, answered and overdue |
 | `internal/github/` | Read-only GitHub client: paging, error messages, grading issues, last komp comment |
 | `internal/snapshot/sync.go` | `RunSync`: finds tasks, picks repos by scope, fetches at most 8 at a time |
 | `internal/snapshot/cache.go` | `Snapshot`, and loading and saving the cache |
@@ -77,7 +76,9 @@ Imports go one way: `grading` ← `github` ← `snapshot` ← `server` ← `cmd`
 
 **Sync:** `POST /api/sync` → `Server.startSync` → `RunSync` → `Client` → `SaveCache`. Cells reach the page as they arrive, through the `Progress` interface.
 
-**Display:** the page polls `GET /api/state`. Status, answered and overdue are worked out on each request and never cached, so changing `teachers` needs no new sync. Titles are filtered during a sync, so changing which titles count does need one.
+**Answered komps:** repos are named `<kth-id>-task-<n>` and only that student has access besides the teachers. `KompFlags` therefore compares the last comment's author with the cell's student: a match means answered, and anyone else is a teacher. There is no list of teachers to configure.
+
+**Display:** the page polls `GET /api/state`. Status, answered and overdue are worked out on each request and never cached, so changing those rules needs no new sync. Titles are filtered during a sync, so changing which titles count does need one.
 
 ## HTTP endpoints
 

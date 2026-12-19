@@ -73,7 +73,7 @@ func TestBuildCellView(t *testing.T) {
 		url     string
 	}{
 		{"komp overdue links to issue", snapshot.Cell{RepoExists: true, RepoURL: repo, Issues: []grading.Issue{iss("Komp", "open")}}, grading.StatusKomp, true, "https://x/Komp/open"},
-		{"answered komp is not overdue", snapshot.Cell{RepoExists: true, RepoURL: repo, Issues: []grading.Issue{answered}}, grading.StatusKomp, false, "https://x/Komp/open"},
+		{"answered komp is not overdue", snapshot.Cell{Student: "alice", RepoExists: true, RepoURL: repo, Issues: []grading.Issue{answered}}, grading.StatusKomp, false, "https://x/Komp/open"},
 		{"pass is never overdue", snapshot.Cell{RepoExists: true, RepoURL: repo, Issues: []grading.Issue{iss("Pass", "open")}}, grading.StatusPass, false, "https://x/Pass/open"},
 		{"fix is never overdue, links to issues page", snapshot.Cell{RepoExists: true, RepoURL: repo, Issues: []grading.Issue{iss("Komp", "closed")}}, grading.StatusFix, false, repo + "/issues"},
 		{"none links to issues page", snapshot.Cell{RepoExists: true, RepoURL: repo}, grading.StatusNone, false, repo + "/issues"},
@@ -81,7 +81,7 @@ func TestBuildCellView(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			v := BuildCellView(tc.cell, nil, late)
+			v := BuildCellView(tc.cell, late)
 			if v.Status != tc.status || v.Overdue != tc.overdue || v.URL != tc.url {
 				t.Errorf("got %s overdue=%v url=%q", v.Status, v.Overdue, v.URL)
 			}
@@ -95,28 +95,39 @@ func TestBuildCellView(t *testing.T) {
 	}
 }
 
-// The settings apply to the grid already on screen, without a sync or restart.
+// The settings apply to the page already open, without a sync or restart.
 func TestStateUsesSettings(t *testing.T) {
 	s, _ := newTestServer(t, nil)
-	komp := iss("Komp", "open")
-	komp.LastComment = &grading.Comment{Author: "Carol", CreatedAt: t0.Add(-time.Hour)}
-	s.snapshot = &snapshot.Snapshot{Version: snapshot.CacheVersion, SyncedAt: t0, Org: "O", Students: []string{"alice"}, Tasks: []int{1},
-		Cells: []snapshot.Cell{{Student: "alice", Task: 1, RepoExists: true, Issues: []grading.Issue{komp}}}}
-
+	s.snapshot = &snapshot.Snapshot{Version: snapshot.CacheVersion, SyncedAt: t0, Org: "O"}
 	var set config.Settings
 	var setErr error
 	s.settings = func() (config.Settings, error) { return set, setErr }
 
-	if st := s.state(); st.Counts.Answered != 1 || st.WorkbenchURL != "" {
-		t.Errorf("unknown commenter: %+v", st)
+	if st := s.state(); st.WorkbenchURL != "" || st.SettingsError != "" {
+		t.Errorf("no workbench: %+v", st)
 	}
-	set = config.Settings{Teachers: []string{"carol"}, WorkbenchURL: "http://w/"}
-	if st := s.state(); st.Counts.Answered != 0 || st.WorkbenchURL != "http://w/" || st.SettingsError != "" {
-		t.Errorf("own comment: %+v", st)
+	set = config.Settings{WorkbenchURL: "http://w/"}
+	if st := s.state(); st.WorkbenchURL != "http://w/" {
+		t.Errorf("workbench: %+v", st)
 	}
 	set, setErr = config.Settings{}, errors.New("bad settings")
 	if st := s.state(); st.SettingsError != "bad settings" || !st.HasData {
 		t.Errorf("broken settings must be reported and keep the grid: %+v", st)
+	}
+}
+
+// Only the repo's own student can answer a komp.
+func TestStateAnsweredByOwnStudentOnly(t *testing.T) {
+	s, _ := newTestServer(t, nil)
+	komp := iss("Komp", "open")
+	komp.LastComment = &grading.Comment{Author: "alice", CreatedAt: t0}
+	s.snapshot = &snapshot.Snapshot{Version: snapshot.CacheVersion, SyncedAt: t0, Org: "O", Students: []string{"alice", "bob"}, Tasks: []int{1},
+		Cells: []snapshot.Cell{
+			{Student: "alice", Task: 1, RepoExists: true, Issues: []grading.Issue{komp}},
+			{Student: "bob", Task: 1, RepoExists: true, Issues: []grading.Issue{komp}},
+		}}
+	if st := s.state(); !st.Cells[0].Answered || st.Cells[1].Answered || st.Counts.Answered != 1 {
+		t.Errorf("want only alice's komp answered: %+v", st)
 	}
 }
 
