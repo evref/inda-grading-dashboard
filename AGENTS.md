@@ -95,4 +95,3 @@ If a dashboard already holds the port, a second one opens that one in the browse
 ## Known limits
 
 - macOS only: the repobee path, the `open` command and launchd.
-- `.beads/` is the maintainer's issue tracker. You don't need it to use or change the dashboard.
