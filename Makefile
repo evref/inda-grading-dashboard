@@ -7,7 +7,7 @@ GUI := gui/$(shell id -u)
 
 SETTINGS := $(HOME)/.config/inda-dashboard/settings.json
 
-.PHONY: build install install-agent uninstall-agent settings test
+.PHONY: build install check-macos install-agent uninstall-agent settings test
 
 build:
 	go build -o $(BIN) ./cmd/inda-dashboard
@@ -20,8 +20,11 @@ install: build
 	# Restart the always-on dashboard, if installed, so it runs the new binary.
 	launchctl print $(GUI)/$(AGENT_LABEL) >/dev/null 2>&1 && launchctl kickstart -k $(GUI)/$(AGENT_LABEL) || true
 
+check-macos:
+	@test "$$(uname)" = Darwin || { echo "Starting at login only works on macOS"; exit 1; }
+
 # Keep the dashboard running: starts at login, restarts if it dies.
-install-agent: install
+install-agent: check-macos install
 	mkdir -p $(dir $(AGENT_PLIST)) $(HOME)/.cache/inda-dashboard
 	sed -e 's|@PREFIX@|$(PREFIX)|g' -e 's|@HOME@|$(HOME)|g' launchd/inda-dashboard.plist.in > $(AGENT_PLIST)
 	launchctl bootout $(GUI)/$(AGENT_LABEL) 2>/dev/null || true
@@ -29,7 +32,7 @@ install-agent: install
 	while launchctl print $(GUI)/$(AGENT_LABEL) >/dev/null 2>&1; do sleep 0.2; done
 	launchctl bootstrap $(GUI) $(AGENT_PLIST)
 
-uninstall-agent:
+uninstall-agent: check-macos
 	launchctl bootout $(GUI)/$(AGENT_LABEL) 2>/dev/null || true
 	rm -f $(AGENT_PLIST)
 

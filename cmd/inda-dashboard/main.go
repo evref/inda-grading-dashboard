@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"syscall"
 	"time"
@@ -58,7 +57,7 @@ func run() error {
 	case errors.Is(err, server.ErrAlreadyRunning):
 		fmt.Printf("The INDA dashboard is already running at %s\n", url)
 		if !*noOpen {
-			return exec.Command("open", url).Run()
+			return openBrowser(url)
 		}
 		return nil
 	case errors.Is(err, context.Canceled):
@@ -96,9 +95,12 @@ func run() error {
 
 	fmt.Printf("INDA dashboard at %s (Ctrl-C to stop)\n", url)
 	if !*noOpen {
-		if err := exec.Command("open", url).Run(); err != nil {
-			fmt.Printf("Couldn't open the browser: %v\n", err)
-		}
+		// On Linux this can last as long as the browser is open, so don't wait for it.
+		go func() {
+			if err := openBrowser(url); err != nil {
+				fmt.Printf("Couldn't open the browser: %v\n", err)
+			}
+		}()
 	}
 
 	select {

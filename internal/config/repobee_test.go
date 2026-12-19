@@ -31,3 +31,24 @@ func TestLoadRepobeeAndRoster(t *testing.T) {
 		t.Error("a group line must be an error")
 	}
 }
+
+func TestRepobeePath(t *testing.T) {
+	home := filepath.Join("h", "me")
+	for _, tc := range []struct {
+		name, goos string
+		env        map[string]string
+		want       string
+	}{
+		{"macOS", "darwin", map[string]string{"XDG_CONFIG_HOME": "ignored"}, filepath.Join(home, "Library", "Application Support", "repobee", "config.ini")},
+		{"Linux", "linux", nil, filepath.Join(home, ".config", "repobee", "config.ini")},
+		{"Linux with XDG_CONFIG_HOME", "linux", map[string]string{"XDG_CONFIG_HOME": "xdg"}, filepath.Join("xdg", "repobee", "config.ini")},
+		{"Windows", "windows", map[string]string{"LOCALAPPDATA": "local"}, filepath.Join("local", "Simon Larsén", "repobee", "config.ini")},
+		{"Windows without LOCALAPPDATA", "windows", nil, filepath.Join(home, "AppData", "Local", "Simon Larsén", "repobee", "config.ini")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := repobeePath(tc.goos, home, func(k string) string { return tc.env[k] }); got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

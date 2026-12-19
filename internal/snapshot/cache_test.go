@@ -3,6 +3,7 @@ package snapshot
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/evref/inda-grading-dashboard/internal/grading"
@@ -17,8 +18,12 @@ func TestCache(t *testing.T) {
 	if err := SaveCache(path, in); err != nil {
 		t.Fatal(err)
 	}
-	info, _ := os.Stat(path)
-	if info.Mode().Perm() != 0o600 {
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows has no such modes: the user's folders are private there anyway.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v, want 0600", info.Mode().Perm())
 	}
 	if out := LoadCache(path); out == nil || out.Org != "O" || len(out.Cells) != 1 {

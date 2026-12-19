@@ -9,7 +9,7 @@ Students push each weekly task to a repo named `<kth-id>-task-<n>` in the `INDA-
 ## 2. Hard rules
 
 1. **Read-only.** The program never writes to GitHub. It only sends HTTP `GET` requests, and the GitHub client exposes no other method. This matters because the token in the repobee config can probably write. GraphQL is not used, since it needs `POST`.
-2. **Local only.** The server binds to `127.0.0.1`. Grades stay on the TA's own Mac.
+2. **Local only.** The server binds to `127.0.0.1`. Grades stay on the TA's own computer.
 3. **The token stays on the server.** It is never sent to the browser, logged or written to the cache.
 4. **No fetching on page load.** Only the Sync button contacts GitHub.
 
@@ -113,7 +113,7 @@ Steps:
 
 ## 5. Cache and freshness
 
-- Stored at `~/.cache/inda-dashboard/cache.json`, outside the project folder so grades can't be committed by accident. File mode `0600`, written to a temp file and then renamed so a crash can't corrupt it.
+- Stored at `~/.cache/inda-dashboard/cache.json`, outside the project folder so grades can't be committed by accident. File mode `0600` (on Windows, the user folder's own permissions apply), written to a temp file and then renamed so a crash can't corrupt it.
 - Contains a schema version, `synced_at`, the roster, the tasks, and per cell whether the repo exists, plus its grading issues (`number`, `title`, `state`, `author`, `created_at`, `html_url`, and for an open komp `last_comment` with its `author` and `created_at`). Non-grading issues are not stored.
 - On start the server loads the cache and displays it without contacting GitHub. With no cache, the page shows an empty state prompting the first sync. An unreadable cache or one with an unknown schema version is treated the same way.
 - **Last synced** is always visible in the header, both relative and absolute: `Last synced 2 hours ago · 4 Nov 14:32`. The relative part updates while the page is open.
@@ -121,13 +121,22 @@ Steps:
 ## 6. Tech and style
 
 - **Go**, standard library only, with one embedded HTML page.
+- **Systems:** macOS, Linux and Windows. Only starting at login is limited to macOS.
 - Run with `inda-dashboard [--port <n>] [--no-open] [--wait] [--students <path>]`. Default port `4748`. Opens the browser unless `--no-open` is passed. If an INDA dashboard already runs on the port, it opens that one and exits. If another program holds the port, it exits with an error and doesn't switch ports. With `--wait`, it waits for the port to free up in both cases.
-- **Always on:** `make install-agent` sets up a launchd agent (`local.inda.dashboard`) that starts the dashboard at login with `--no-open --wait` and restarts it if it dies. It only serves the cache until Sync is pressed, so rule 4 in section 2 still holds. `make install` restarts it on a new build, and `make uninstall-agent` removes it.
+- **Always on (macOS):** `make install-agent` sets up a launchd agent (`local.inda.dashboard`) that starts the dashboard at login with `--no-open --wait` and restarts it if it dies. It only serves the cache until Sync is pressed, so rule 4 in section 2 still holds. `make install` restarts it on a new build, and `make uninstall-agent` removes it.
 - **Style:** CSS variables for shared colours (`--bg`, `--fg`, `--muted`, `--line`, `--card`, `--warn`), system font, 14px base size, rounded squares, dark popup, and light and dark mode via `prefers-color-scheme`. Pass, Komp and Fail colours must stay easy to tell apart in both modes.
 
 ## 7. Configuration
 
-Read from the existing repobee config at `~/Library/Application Support/repobee/config.ini`, so GitHub access needs no new setup:
+GitHub access needs no new setup, because it is read from the existing repobee config. Repobee picks its folder with the `appdirs` library, and the dashboard looks in the same place:
+
+| System | Repobee config |
+|---|---|
+| macOS | `~/Library/Application Support/repobee/config.ini` |
+| Linux | `$XDG_CONFIG_HOME/repobee/config.ini`, or `~/.config/repobee/config.ini` if that isn't set |
+| Windows | `%LOCALAPPDATA%\Simon Larsén\repobee\config.ini` (the extra folder is repobee's author) |
+
+These keys are used:
 
 | Key | Use |
 |---|---|

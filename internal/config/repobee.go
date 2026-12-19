@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -17,13 +18,32 @@ type Repobee struct {
 	Token   string
 }
 
-// RepobeePath is where repobee keeps its config on macOS.
+// RepobeePath is where repobee keeps its config (spec 7).
 func RepobeePath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, "Library", "Application Support", "repobee", "config.ini"), nil
+	return repobeePath(runtime.GOOS, home, os.Getenv), nil
+}
+
+// repobeePath follows the appdirs library, which repobee uses to pick the folder.
+func repobeePath(goos, home string, getenv func(string) string) string {
+	var dir string
+	switch goos {
+	case "darwin":
+		dir = filepath.Join(home, "Library", "Application Support")
+	case "windows":
+		if dir = getenv("LOCALAPPDATA"); dir == "" {
+			dir = filepath.Join(home, "AppData", "Local")
+		}
+		dir = filepath.Join(dir, "Simon Lars\u00e9n") // repobee's author
+	default:
+		if dir = getenv("XDG_CONFIG_HOME"); dir == "" {
+			dir = filepath.Join(home, ".config")
+		}
+	}
+	return filepath.Join(dir, "repobee", "config.ini")
 }
 
 // LoadRepobee reads base_url, org_name and token from the [repobee] section.

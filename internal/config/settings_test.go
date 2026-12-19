@@ -10,6 +10,8 @@ import (
 func TestLoadSettings(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the same on Windows
+	abs := filepath.ToSlash(filepath.Join(home, "abs.txt"))
 	path := filepath.Join(home, "settings.json")
 
 	if _, err := LoadSettings(path, ""); err == nil || !strings.Contains(err.Error(), "make settings") {
@@ -21,17 +23,17 @@ func TestLoadSettings(t *testing.T) {
 		want                 Settings
 		wantErr              string
 	}{
-		{"complete", `{"students_file":"/s.txt","workbench_url":"http://127.0.0.1:4749/"}`, "",
-			Settings{"/s.txt", "http://127.0.0.1:4749/"}, ""},
+		{"complete", `{"students_file":"` + abs + `","workbench_url":"http://127.0.0.1:4749/"}`, "",
+			Settings{abs, "http://127.0.0.1:4749/"}, ""},
 		{"home folder", `{"students_file":"~/s.txt"}`, "", Settings{filepath.Join(home, "s.txt"), ""}, ""},
-		{"flag replaces the file", `{"students_file":"/s.txt"}`, "other.txt", Settings{"other.txt", ""}, ""},
+		{"flag replaces the file", `{"students_file":"` + abs + `"}`, "other.txt", Settings{"other.txt", ""}, ""},
 		{"not filled in", `{"students_file":""}`, "", Settings{}, "fill in students_file in"},
 		{"flag makes the key optional", `{}`, "/o.txt", Settings{"/o.txt", ""}, ""},
 		{"relative path", `{"students_file":"s.txt"}`, "", Settings{}, "full path"},
-		{"misspelled key", `{"student_file":"/s.txt"}`, "", Settings{}, "student_file"},
+		{"misspelled key", `{"student_file":"` + abs + `"}`, "", Settings{}, "student_file"},
 		{"not JSON", `students_file = /s.txt`, "", Settings{}, "isn't valid"},
-		{"trailing text", `{"students_file":"/s.txt"} x`, "", Settings{}, "isn't valid"},
-		{"script link", `{"students_file":"/s.txt","workbench_url":"javascript:alert(1)"}`, "", Settings{}, "workbench_url"},
+		{"trailing text", `{"students_file":"` + abs + `"} x`, "", Settings{}, "isn't valid"},
+		{"script link", `{"students_file":"` + abs + `","workbench_url":"javascript:alert(1)"}`, "", Settings{}, "workbench_url"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,6 +1,6 @@
 # Agent guide
 
-A local, read-only dashboard of INDA grading status per student and task. It is one Go binary (standard library only) with one embedded HTML page. Users are TAs, each running their own copy on macOS.
+A local, read-only dashboard of INDA grading status per student and task. It is one Go binary (standard library only) with one embedded HTML page. Users are TAs, each running their own copy on macOS, Linux or Windows.
 
 `README.md` is the user guide. `SPEC.md` defines the behaviour and is the source of truth; code comments cite its sections.
 
@@ -16,14 +16,14 @@ A local, read-only dashboard of INDA grading status per student and task. It is 
 
 ## Set it up for a user
 
-1. Check the prerequisites: macOS, `go version` at least the version in `go.mod`, and that `~/Library/Application Support/repobee/config.ini` exists. If it doesn't, the user must set up repobee; don't ask them to paste a token into the chat.
+1. Check the prerequisites: `go version` at least the version in `go.mod`, and that the repobee config exists (section 7 of `SPEC.md` has its path on each system). If it doesn't, the user must set up repobee; don't ask them to paste a token into the chat.
 2. Ask the user for the absolute path of their student list (one KTH id per line, the same as the student's GitHub login, blank lines ignored, no comments or extra columns). You don't need to read the list yourself.
-3. Run `make settings`. It creates `~/.config/inda-dashboard/settings.json` and never overwrites an existing one.
-4. Fill in `students_file` there. The path must be absolute or start with `~/`.
-5. Run `make test && make build`.
+3. Run `make settings`. It creates `~/.config/inda-dashboard/settings.json` and never overwrites an existing one. Without `make` (usual on Windows), check that the file doesn't exist, then copy `settings.example.json` there. The path is the same on every system.
+4. Fill in `students_file` there. The path must be absolute or start with `~/`. On Windows, use `/` rather than `\`, which JSON would need doubled.
+5. Run `go test ./... && go build ./cmd/inda-dashboard`.
 6. Start it with `./inda-dashboard --no-open`. It blocks, so run it in the background. Check it with `curl -s http://127.0.0.1:4748/_inda/identity`, which answers `{"name":"inda-dashboard"}`.
 7. Ask the user to open http://127.0.0.1:4748 and press **Sync**. Settings problems show on the page at once. A missing repobee config or student list is only reported by the sync.
-8. Only if the user wants it always on: stop the copy from step 6, then run `make install-agent`. This installs to `~/.local/bin` and adds a launchd agent that starts at login.
+8. Only on macOS, and only if the user wants it always on: stop the copy from step 6, then run `make install-agent`. This installs to `~/.local/bin` and adds a launchd agent that starts at login.
 
 Setup needs no source edits. Never put a user's login or paths in tracked files.
 
@@ -46,7 +46,9 @@ Setup needs no source edits. Never put a user's login or paths in tracked files.
 | `go vet ./...` | Static checks |
 | `go test -run '^$' -bench . ./...` | Benchmarks for repo listing and state polls |
 | `make install` | Builds, copies to `~/.local/bin`, restarts the launchd agent if it is installed |
-| `make install-agent` / `make uninstall-agent` | Adds or removes the launchd agent |
+| `make install-agent` / `make uninstall-agent` | Adds or removes the launchd agent (macOS only) |
+
+The `make` commands are shortcuts. Everything needed to build, test and run also works with plain `go` commands.
 
 Flags: `--port <n>` (default 4748), `--no-open`, `--wait` (wait for a taken port; used by launchd), `--students <path>`.
 
@@ -59,8 +61,9 @@ Standard Go layout: the command is in `cmd/`, everything else in packages under 
 | Path | Contents |
 |---|---|
 | `cmd/inda-dashboard/main.go` | Flags, wiring, startup and shutdown |
+| `cmd/inda-dashboard/browser.go` | Opening the browser on each system |
 | `internal/config/settings.go` | The TA's own settings file |
-| `internal/config/repobee.go` | Repobee config and student list |
+| `internal/config/repobee.go` | Repobee config, its path on each system, and student list |
 | `internal/grading/` | Grading rules: titles, cell status, answered and overdue |
 | `internal/github/` | Read-only GitHub client: paging, error messages, grading issues, last komp comment |
 | `internal/snapshot/sync.go` | `RunSync`: finds tasks, picks repos by scope, fetches at most 8 at a time |
@@ -69,6 +72,7 @@ Standard Go layout: the command is in `cmd/`, everything else in packages under 
 | `internal/server/listen.go` | Taking the port and recognising a running dashboard |
 | `internal/server/page.html` | The whole UI, embedded at build time, so rebuild after editing it |
 | `launchd/`, `Makefile` | Autostart and install |
+| `.github/workflows/test.yml` | Tests, builds and starts it on macOS, Linux and Windows on every push |
 
 Tests and benchmarks sit next to the code they cover and use a fake GitHub server.
 
@@ -96,8 +100,10 @@ Imports go one way: `grading` ← `github` ← `snapshot` ← `server` ← `cmd`
 - Update `SPEC.md` when behaviour changes, and `README.md` when setup or use changes.
 - Add or update tests for grading rules, sync scope and anything in the hard rules.
 - If you change the cached structs incompatibly, raise `CacheVersion` in `internal/snapshot/cache.go`. Old caches are then ignored and the user has to sync again.
-- Run `go vet ./... && make test` before you finish.
+- Keep it working on all three systems. Choose by `runtime.GOOS` in a function that takes it as an argument, so every system's choice is tested everywhere, and use `filepath` for paths.
+- Run `go vet ./... && go test ./...` before you finish.
 
 ## Known limits
 
-- macOS only: the repobee path, the `open` command and launchd.
+- Starting at login is macOS only.
+- On Windows, Python from the Microsoft Store may keep the repobee config in a private folder that the dashboard doesn't look in.

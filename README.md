@@ -2,25 +2,31 @@
 
 See every student's grade on every INDA task in one grid. It shows who has passed, who has a komp, who has answered your feedback and who is overdue.
 
-It runs on your own Mac and only reads from KTH GitHub. It can't create, change or close anything there.
+It runs on your own computer and only reads from KTH GitHub. It can't create, change or close anything there.
 
 ## What you need
 
-- A Mac
-- [Go](https://go.dev/dl/) 1.27.2 or newer (`brew install go`)
+- macOS, Linux or Windows
+- [Go](https://go.dev/dl/) 1.27.2 or newer
 - [Repobee](https://repobee.org) set up for `INDA-26` on KTH GitHub, since the dashboard uses its config and token
 - A text file with your students' KTH ids, one per line
 
 ## Set it up
 
-**1. Create your settings file.** Run this in the project folder:
+**1. Create your settings file.** Run this in the project folder on macOS or Linux:
 
 ```sh
 make settings
-open -e ~/.config/inda-dashboard/settings.json
 ```
 
-**2. Fill it in.** Add the full path to your student list. The path can start with `~/`.
+On Windows, run this in PowerShell instead:
+
+```powershell
+mkdir $HOME\.config\inda-dashboard
+copy settings.example.json $HOME\.config\inda-dashboard\settings.json
+```
+
+**2. Fill it in.** Open `.config/inda-dashboard/settings.json` in your home folder and add the full path to your student list. The path can start with `~/`. Use `/` on Windows too.
 
 ```json
 {
@@ -33,7 +39,7 @@ The file is outside the project, so updating the project never touches it.
 **3. Build and start it.**
 
 ```sh
-make build
+go build ./cmd/inda-dashboard
 ./inda-dashboard
 ```
 
@@ -67,7 +73,9 @@ The dashboard only contacts GitHub when you press **Sync**. Between syncs it sho
 
 ## Keep it running
 
-You can have the dashboard start by itself when you log in. Finish the setup above first, then stop any copy you started by hand and run:
+On a Mac, you can have the dashboard start by itself when you log in. On Linux and Windows, start it by hand when you need it.
+
+Finish the setup above first, then stop any copy you started by hand and run:
 
 ```sh
 make install-agent
@@ -79,7 +87,8 @@ It is then always at http://127.0.0.1:4748. After changing the code, run `make i
 
 | Problem | Fix |
 |---|---|
-| "couldn't read the repobee config" | Set up repobee first. The file should be at `~/Library/Application Support/repobee/config.ini`. |
+| "couldn't read the repobee config" | Set up repobee first. The message shows where the dashboard looked for the file. |
+| "Couldn't open the browser" | Open http://127.0.0.1:4748 yourself. |
 | "Settings problem" | The message says what to fix in your settings file. You don't need to restart. |
 | "couldn't read the student list" | Check `students_file` in your settings, then sync again. |
 | "GitHub rejected the token" | Your repobee token is wrong or has expired. Replace it in the repobee config. |

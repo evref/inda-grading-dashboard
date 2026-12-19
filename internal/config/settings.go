@@ -35,7 +35,7 @@ func SettingsPath() (string, error) {
 func LoadSettings(path, students string) (Settings, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Settings{}, fmt.Errorf("no settings file at %s. Run make settings in the project folder, then fill it in", path)
+		return Settings{}, fmt.Errorf("no settings file at %s. Create it with make settings, or copy settings.example.json there, then fill it in", path)
 	}
 	if err != nil {
 		return Settings{}, fmt.Errorf("couldn't read the settings: %w", err)

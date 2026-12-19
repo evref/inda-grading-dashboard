@@ -1,0 +1,37 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false # no third-party modules to cache
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./cmd/inda-dashboard
+      - name: Start it and ask who's there
+        run: |
+          ./inda-dashboard --no-open &
+          trap 'kill $!' EXIT
+          curl -s --retry 50 --retry-delay 0 --retry-connrefused --retry-max-time 20 http://127.0.0.1:4748/_inda/identity | grep inda-dashboard
+          curl -sf http://127.0.0.1:4748/ | grep -q '<h1>Grading</h1>'
+          # A second one finds the first and exits.
+          ./inda-dashboard --no-open | grep 'already running'
