@@ -4,6 +4,10 @@ See every student's grade on every INDA task in one grid. It shows who has passe
 
 It runs on your own computer and only reads from KTH GitHub. It can't create, change or close anything there.
 
+![The dashboard with sample data: a grid of made-up students and their grades on nine tasks](docs/screenshot.png)
+
+*Sample data: the students and grades in this picture are made up.*
+
 ## What you need
 
 - macOS, Linux or Windows

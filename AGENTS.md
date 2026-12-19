@@ -8,7 +8,7 @@ A local, read-only dashboard of INDA grading status per student and task. It is 
 
 - **Never write to GitHub.** Only `GET` requests, all through `Client.get` and `getOnlyTransport` in `internal/github`. The repobee token can probably write, so don't bypass or weaken this path. GraphQL is out because it needs `POST`.
 - **Never expose the token.** Don't print, log, cache or send it to the browser. Don't open or print the repobee config; check only that it exists, and let the program report missing keys.
-- **Never commit student data.** No real KTH ids, grades or student lists in code, tests, docs or commits. Tests use made-up names such as `alice` (student) and `carol` (teacher).
+- **Never commit student data.** No real KTH ids, grades or student lists in code, tests, docs or commits. Tests use made-up names such as `alice` (student) and `carol` (teacher). Screenshots, such as `docs/screenshot.png`, must show made-up data and say so.
 - **Stay local.** Bind to `127.0.0.1` only, and keep the `Host` and `Origin` checks in `Server.Handler`.
 - **Contact GitHub only on a user-started sync**, never on page load, at startup or on a timer.
 - **Syncs are all-or-nothing.** If any request fails, the old cache stays.
