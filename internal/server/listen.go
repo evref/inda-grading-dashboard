@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -19,20 +19,21 @@ const (
 	identityName = "inda-dashboard"
 )
 
-// waitPoll is how often listen checks whether a taken port is free.
+// waitPoll is how often Listen checks whether a taken port is free.
 var waitPoll = 2 * time.Second
 
 type identity struct {
 	Name string `json:"name"`
 }
 
-var errAlreadyRunning = errors.New("an INDA dashboard is already running")
+// ErrAlreadyRunning means another inda-dashboard holds the port.
+var ErrAlreadyRunning = errors.New("an INDA dashboard is already running")
 
-// listen takes port on 127.0.0.1. If it's held, the error is errAlreadyRunning
+// Listen takes port on 127.0.0.1. If it's held, the error is ErrAlreadyRunning
 // when an INDA dashboard holds it, and says the port is in use otherwise.
 // With wait, it instead says so once and returns when the port frees up, so the
 // launchd agent doesn't exit and restart over and over.
-func listen(ctx context.Context, port int, wait bool, out io.Writer) (net.Listener, error) {
+func Listen(ctx context.Context, port int, wait bool, out io.Writer) (net.Listener, error) {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	for waiting := false; ; waiting = true {
 		// Probe first: macOS allows listening on 127.0.0.1 alongside a program
@@ -49,7 +50,7 @@ func listen(ctx context.Context, port int, wait bool, out io.Writer) (net.Listen
 		}
 		if !wait {
 			if running {
-				return nil, errAlreadyRunning
+				return nil, ErrAlreadyRunning
 			}
 			return nil, fmt.Errorf("port %d is in use by another program: run with --port <n>", port)
 		}

@@ -1,4 +1,5 @@
-package main
+// Package grading holds the rules that turn grading issues into a cell's status.
+package grading
 
 import (
 	"regexp"
@@ -53,7 +54,8 @@ func IsTeacher(login string, teachers []string) bool {
 // IsGradingTitle reports whether an issue title is a grade.
 func IsGradingTitle(title string) bool { return gradingTitle.MatchString(title) }
 
-func grade(title string) Status {
+// Grade returns the status a grading issue's title stands for.
+func Grade(title string) Status {
 	switch strings.ToLower(strings.TrimSpace(title)) {
 	case "pass":
 		return StatusPass
@@ -78,7 +80,7 @@ func CellStatus(issues []Issue) (Status, *Issue) {
 	}
 	switch {
 	case openCount == 1:
-		return grade(open.Title), open
+		return Grade(open.Title), open
 	case len(issues) == 0:
 		return StatusNone, nil
 	default:

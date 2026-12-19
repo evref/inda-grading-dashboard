@@ -10,7 +10,7 @@ SETTINGS := $(HOME)/.config/inda-dashboard/settings.json
 .PHONY: build install install-agent uninstall-agent settings test
 
 build:
-	go build -o $(BIN) .
+	go build -o $(BIN) ./cmd/inda-dashboard
 
 install: build
 	mkdir -p $(PREFIX)

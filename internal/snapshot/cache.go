@@ -1,4 +1,4 @@
-package main
+package snapshot
 
 import (
 	"encoding/json"
@@ -6,17 +6,20 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/evref/inda-grading-dashboard/internal/grading"
 )
 
-const cacheVersion = 1
+// CacheVersion is the cache file's schema version. Other versions are ignored.
+const CacheVersion = 1
 
 // Cell is one student's stored data for one task.
 type Cell struct {
-	Student    string  `json:"student"`
-	Task       int     `json:"task"`
-	RepoExists bool    `json:"repo_exists"`
-	RepoURL    string  `json:"repo_url,omitempty"`
-	Issues     []Issue `json:"issues"`
+	Student    string          `json:"student"`
+	Task       int             `json:"task"`
+	RepoExists bool            `json:"repo_exists"`
+	RepoURL    string          `json:"repo_url,omitempty"`
+	Issues     []grading.Issue `json:"issues"`
 }
 
 // Snapshot is the result of one complete sync, and the cache file's contents.
@@ -29,7 +32,8 @@ type Snapshot struct {
 	Cells    []Cell    `json:"cells"`
 }
 
-func cachePath() (string, error) {
+// CachePath is where the cache is stored (spec 5).
+func CachePath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -45,7 +49,7 @@ func LoadCache(path string) *Snapshot {
 		return nil
 	}
 	var s Snapshot
-	if err := json.Unmarshal(data, &s); err != nil || s.Version != cacheVersion {
+	if err := json.Unmarshal(data, &s); err != nil || s.Version != CacheVersion {
 		return nil
 	}
 	return &s

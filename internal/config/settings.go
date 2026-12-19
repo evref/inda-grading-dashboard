@@ -1,4 +1,6 @@
-package main
+// Package config reads what the dashboard needs from the user's machine: their settings,
+// the repobee config and the student list.
+package config
 
 import (
 	"bytes"
@@ -21,7 +23,8 @@ type Settings struct {
 	WorkbenchURL string   `json:"workbench_url"` // optional: shows the workbench link
 }
 
-func settingsPath() (string, error) {
+// SettingsPath is where the settings file is.
+func SettingsPath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err

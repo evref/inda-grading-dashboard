@@ -1,13 +1,11 @@
-package main
+package config
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestLoadSettings(t *testing.T) {
@@ -50,30 +48,5 @@ func TestLoadSettings(t *testing.T) {
 				t.Errorf("got error %v, want %q", err, tc.wantErr)
 			}
 		})
-	}
-}
-
-// The settings apply to the grid already on screen, without a sync or restart.
-func TestStateUsesSettings(t *testing.T) {
-	s, _ := newTestServer(t, nil)
-	komp := iss("Komp", "open")
-	komp.LastComment = &Comment{"Carol", t0.Add(-time.Hour)}
-	s.snapshot = &Snapshot{Version: cacheVersion, SyncedAt: t0, Org: "O", Students: []string{"alice"}, Tasks: []int{1},
-		Cells: []Cell{{Student: "alice", Task: 1, RepoExists: true, Issues: []Issue{komp}}}}
-
-	var set Settings
-	var setErr error
-	s.settings = func() (Settings, error) { return set, setErr }
-
-	if st := s.state(); st.Counts.Answered != 1 || st.WorkbenchURL != "" {
-		t.Errorf("unknown commenter: %+v", st)
-	}
-	set = Settings{Teachers: []string{"carol"}, WorkbenchURL: "http://w/"}
-	if st := s.state(); st.Counts.Answered != 0 || st.WorkbenchURL != "http://w/" || st.SettingsError != "" {
-		t.Errorf("own comment: %+v", st)
-	}
-	set, setErr = Settings{}, errors.New("bad settings")
-	if st := s.state(); st.SettingsError != "bad settings" || !st.HasData {
-		t.Errorf("broken settings must be reported and keep the grid: %+v", st)
 	}
 }

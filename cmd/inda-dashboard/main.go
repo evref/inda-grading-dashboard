@@ -13,6 +13,11 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/evref/inda-grading-dashboard/internal/config"
+	"github.com/evref/inda-grading-dashboard/internal/github"
+	"github.com/evref/inda-grading-dashboard/internal/server"
+	"github.com/evref/inda-grading-dashboard/internal/snapshot"
 )
 
 const defaultPort = 4748
@@ -31,15 +36,15 @@ func run() error {
 	students := flag.String("students", "", "path to the student list, instead of students_file in the settings")
 	flag.Parse()
 
-	configPath, err := repobeeConfigPath()
+	configPath, err := config.RepobeePath()
 	if err != nil {
 		return err
 	}
-	settings, err := settingsPath()
+	settings, err := config.SettingsPath()
 	if err != nil {
 		return err
 	}
-	cache, err := cachePath()
+	cache, err := snapshot.CachePath()
 	if err != nil {
 		return err
 	}
@@ -48,9 +53,9 @@ func run() error {
 	defer stop()
 
 	url := fmt.Sprintf("http://127.0.0.1:%d/", *port)
-	l, err := listen(ctx, *port, *wait, os.Stdout)
+	l, err := server.Listen(ctx, *port, *wait, os.Stdout)
 	switch {
-	case errors.Is(err, errAlreadyRunning):
+	case errors.Is(err, server.ErrAlreadyRunning):
 		fmt.Printf("The INDA dashboard is already running at %s\n", url)
 		if !*noOpen {
 			return exec.Command("open", url).Run()
@@ -62,34 +67,28 @@ func run() error {
 		return err
 	}
 
-	loadSettings := func() (Settings, error) { return LoadSettings(settings, *students) }
-	s := &Server{
-		settings:  loadSettings,
-		cachePath: cache,
-		now:       time.Now,
-		ctx:       ctx,
-		snapshot:  LoadCache(cache),
-		// Settings, config and roster are re-read on every sync (spec 3.1, 4).
-		sync: func(ctx context.Context, prev *Snapshot, scope SyncScope, p Progress) (*Snapshot, error) {
-			set, err := loadSettings()
-			if err != nil {
-				return nil, err
-			}
-			cfg, err := LoadConfig(configPath)
-			if err != nil {
-				return nil, err
-			}
-			roster, err := LoadRoster(set.StudentsFile)
-			if err != nil {
-				return nil, err
-			}
-			client, err := NewClient(cfg.BaseURL, cfg.Token)
-			if err != nil {
-				return nil, err
-			}
-			return RunSync(ctx, client, cfg.Org, roster, prev, scope, time.Now(), p)
-		},
+	loadSettings := func() (config.Settings, error) { return config.LoadSettings(settings, *students) }
+	// Settings, config and roster are re-read on every sync (spec 3.1, 4).
+	sync := func(ctx context.Context, prev *snapshot.Snapshot, scope snapshot.SyncScope, p snapshot.Progress) (*snapshot.Snapshot, error) {
+		set, err := loadSettings()
+		if err != nil {
+			return nil, err
+		}
+		cfg, err := config.LoadRepobee(configPath)
+		if err != nil {
+			return nil, err
+		}
+		roster, err := config.LoadRoster(set.StudentsFile)
+		if err != nil {
+			return nil, err
+		}
+		client, err := github.NewClient(cfg.BaseURL, cfg.Token)
+		if err != nil {
+			return nil, err
+		}
+		return snapshot.RunSync(ctx, client, cfg.Org, roster, prev, scope, time.Now(), p)
 	}
+	s := server.New(ctx, cache, loadSettings, sync)
 
 	srv := &http.Server{Handler: s.Handler(*port), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)

@@ -6,7 +6,7 @@ A local, read-only dashboard of INDA grading status per student and task. It is 
 
 ## Hard rules
 
-- **Never write to GitHub.** Only `GET` requests, all through `Client.get` and `getOnlyTransport` in `github.go`. The repobee token can probably write, so don't bypass or weaken this path. GraphQL is out because it needs `POST`.
+- **Never write to GitHub.** Only `GET` requests, all through `Client.get` and `getOnlyTransport` in `internal/github`. The repobee token can probably write, so don't bypass or weaken this path. GraphQL is out because it needs `POST`.
 - **Never expose the token.** Don't print, log, cache or send it to the browser. Don't open or print the repobee config; check only that it exists, and let the program report missing keys.
 - **Never commit student data.** No real KTH ids, grades or student lists in code, tests, docs or commits. Tests use made-up names such as `alice` (student) and `carol` (teacher).
 - **Stay local.** Bind to `127.0.0.1` only, and keep the `Host` and `Origin` checks in `Server.Handler`.
@@ -29,7 +29,7 @@ Setup needs no source edits. Never put a user's login or paths in tracked files.
 
 ## Settings
 
-`~/.config/inda-dashboard/settings.json`, loaded and checked by `LoadSettings` in `settings.go`. It is re-read on every poll and sync, so edits need no restart. Unknown keys are errors.
+`~/.config/inda-dashboard/settings.json`, loaded and checked by `LoadSettings` in `internal/config`. It is re-read on every poll and sync, so edits need no restart. Unknown keys are errors.
 
 | Key | Use |
 |---|---|
@@ -45,7 +45,7 @@ Setup needs no source edits. Never put a user's login or paths in tracked files.
 | `make settings` | Creates the settings file if there is none |
 | `make test` | Runs all tests; needs neither GitHub nor a repobee config |
 | `go vet ./...` | Static checks |
-| `go test -run '^$' -bench .` | Benchmarks for repo listing and state polls |
+| `go test -run '^$' -bench . ./...` | Benchmarks for repo listing and state polls |
 | `make install` | Builds, copies to `~/.local/bin`, restarts the launchd agent if it is installed |
 | `make install-agent` / `make uninstall-agent` | Adds or removes the launchd agent |
 
@@ -55,20 +55,25 @@ If a dashboard already holds the port, a second one opens that one in the browse
 
 ## Code map
 
-| File | Contents |
+Standard Go layout: the command is in `cmd/`, everything else in packages under `internal/`.
+
+| Path | Contents |
 |---|---|
-| `main.go` | Flags, wiring, startup and shutdown |
-| `settings.go` | The TA's own settings file |
-| `config.go` | Repobee config and student list |
-| `github.go` | Read-only GitHub client: paging, error messages, grading issues, last komp comment |
-| `sync.go` | `RunSync`: finds tasks, picks repos by scope, fetches at most 8 at a time |
-| `grading.go` | Grading rules: teacher check, titles, cell status, answered and overdue |
-| `cache.go` | `Snapshot`, and loading and saving the cache |
-| `server.go` | Sync state, JSON for the page, HTTP handlers |
-| `listen.go` | Taking the port and recognising a running dashboard |
-| `page.html` | The whole UI, embedded at build time, so rebuild after editing it |
+| `cmd/inda-dashboard/main.go` | Flags, wiring, startup and shutdown |
+| `internal/config/settings.go` | The TA's own settings file |
+| `internal/config/repobee.go` | Repobee config and student list |
+| `internal/grading/` | Grading rules: teacher check, titles, cell status, answered and overdue |
+| `internal/github/` | Read-only GitHub client: paging, error messages, grading issues, last komp comment |
+| `internal/snapshot/sync.go` | `RunSync`: finds tasks, picks repos by scope, fetches at most 8 at a time |
+| `internal/snapshot/cache.go` | `Snapshot`, and loading and saving the cache |
+| `internal/server/server.go` | Sync state, JSON for the page, HTTP handlers |
+| `internal/server/listen.go` | Taking the port and recognising a running dashboard |
+| `internal/server/page.html` | The whole UI, embedded at build time, so rebuild after editing it |
 | `launchd/`, `Makefile` | Autostart and install |
-| `*_test.go` | Tests and benchmarks, against a fake GitHub server |
+
+Tests and benchmarks sit next to the code they cover and use a fake GitHub server.
+
+Imports go one way: `grading` ← `github` ← `snapshot` ← `server` ← `cmd`. `config` imports none of the others. Keep new rules in `grading`, not in `server`.
 
 **Sync:** `POST /api/sync` → `Server.startSync` → `RunSync` → `Client` → `SaveCache`. Cells reach the page as they arrive, through the `Progress` interface.
 
@@ -89,7 +94,7 @@ If a dashboard already holds the port, a second one opens that one in the browse
 
 - Update `SPEC.md` when behaviour changes, and `README.md` when setup or use changes.
 - Add or update tests for grading rules, sync scope and anything in the hard rules.
-- If you change the cached structs incompatibly, raise `cacheVersion` in `cache.go`. Old caches are then ignored and the user has to sync again.
+- If you change the cached structs incompatibly, raise `CacheVersion` in `internal/snapshot/cache.go`. Old caches are then ignored and the user has to sync again.
 - Run `go vet ./... && make test` before you finish.
 
 ## Known limits

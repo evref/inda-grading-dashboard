@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"bufio"
@@ -10,14 +10,15 @@ import (
 	"strings"
 )
 
-// Config is what the dashboard needs from the repobee config.
-type Config struct {
+// Repobee is what the dashboard needs from the repobee config.
+type Repobee struct {
 	BaseURL string
 	Org     string
 	Token   string
 }
 
-func repobeeConfigPath() (string, error) {
+// RepobeePath is where repobee keeps its config on macOS.
+func RepobeePath() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -25,15 +26,15 @@ func repobeeConfigPath() (string, error) {
 	return filepath.Join(home, "Library", "Application Support", "repobee", "config.ini"), nil
 }
 
-// LoadConfig reads base_url, org_name and token from the [repobee] section.
-func LoadConfig(path string) (Config, error) {
+// LoadRepobee reads base_url, org_name and token from the [repobee] section.
+func LoadRepobee(path string) (Repobee, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return Config{}, fmt.Errorf("couldn't read the repobee config: %w", err)
+		return Repobee{}, fmt.Errorf("couldn't read the repobee config: %w", err)
 	}
 	defer f.Close()
 
-	var cfg Config
+	var cfg Repobee
 	inSection := false
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
@@ -60,7 +61,7 @@ func LoadConfig(path string) (Config, error) {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return Config{}, fmt.Errorf("couldn't read the repobee config: %w", err)
+		return Repobee{}, fmt.Errorf("couldn't read the repobee config: %w", err)
 	}
 
 	var missing []string
@@ -70,10 +71,10 @@ func LoadConfig(path string) (Config, error) {
 		}
 	}
 	if len(missing) > 0 {
-		return Config{}, fmt.Errorf("the repobee config at %s is missing %s", path, strings.Join(missing, ", "))
+		return Repobee{}, fmt.Errorf("the repobee config at %s is missing %s", path, strings.Join(missing, ", "))
 	}
 	if !strings.HasPrefix(cfg.BaseURL, "https://") {
-		return Config{}, errors.New("base_url in the repobee config must use https")
+		return Repobee{}, errors.New("base_url in the repobee config must use https")
 	}
 	return cfg, nil
 }

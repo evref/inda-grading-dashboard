@@ -1,4 +1,5 @@
-package main
+// Package github is a read-only client for the parts of the GitHub API the dashboard needs.
+package github
 
 import (
 	"context"
@@ -15,7 +16,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/evref/inda-grading-dashboard/internal/grading"
 )
+
+// MaxConcurrent caps requests in flight during a sync (spec 4).
+const MaxConcurrent = 8
 
 // errNotGET is returned by getOnlyTransport for anything but a GET.
 var errNotGET = errors.New("refused: this program only reads from GitHub")
@@ -142,7 +148,7 @@ type Repo struct {
 }
 
 // ListRepos returns every repository in org. The first page says how many there
-// are, and the rest are fetched at the same time, at most maxConcurrent at once.
+// are, and the rest are fetched at the same time, at most MaxConcurrent at once.
 func (c *Client) ListRepos(ctx context.Context, org string) ([]Repo, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -167,7 +173,7 @@ func (c *Client) ListRepos(ctx context.Context, org string) ([]Repo, error) {
 		wg       sync.WaitGroup
 		errOnce  sync.Once
 		firstErr error
-		sem      = make(chan struct{}, maxConcurrent)
+		sem      = make(chan struct{}, MaxConcurrent)
 		lastLink string // the last page's Link header
 	)
 loop:
@@ -272,9 +278,9 @@ type apiIssue struct {
 // ListGradingIssues returns a repo's grading issues, open and closed. Pull
 // requests and every other issue are dropped here and never stored. Each open
 // Komp issue with comments also gets its LastComment.
-func (c *Client) ListGradingIssues(ctx context.Context, org, repo string) ([]Issue, error) {
+func (c *Client) ListGradingIssues(ctx context.Context, org, repo string) ([]grading.Issue, error) {
 	base := "/repos/" + url.PathEscape(org) + "/" + url.PathEscape(repo) + "/issues"
-	issues := []Issue{}
+	issues := []grading.Issue{}
 	var withComments []int // indexes into issues of open komps that have comments
 	err := c.getAll(ctx, base+"?state=all&per_page=100", func(b []byte) error {
 		var page []apiIssue
@@ -282,13 +288,13 @@ func (c *Client) ListGradingIssues(ctx context.Context, org, repo string) ([]Iss
 			return err
 		}
 		for _, i := range page {
-			if i.PullRequest != nil || !IsGradingTitle(i.Title) {
+			if i.PullRequest != nil || !grading.IsGradingTitle(i.Title) {
 				continue
 			}
-			if i.State == "open" && grade(i.Title) == StatusKomp && i.Comments > 0 {
+			if i.State == "open" && grading.Grade(i.Title) == grading.StatusKomp && i.Comments > 0 {
 				withComments = append(withComments, len(issues))
 			}
-			issues = append(issues, Issue{Number: i.Number, Title: i.Title, State: i.State, Author: i.User.Login, CreatedAt: i.CreatedAt, URL: i.URL})
+			issues = append(issues, grading.Issue{Number: i.Number, Title: i.Title, State: i.State, Author: i.User.Login, CreatedAt: i.CreatedAt, URL: i.URL})
 		}
 		return nil
 	})
@@ -313,8 +319,8 @@ type apiComment struct {
 }
 
 // lastComment returns the newest of an issue's comments, or nil if it has none.
-func (c *Client) lastComment(ctx context.Context, path string) (*Comment, error) {
-	var last *Comment
+func (c *Client) lastComment(ctx context.Context, path string) (*grading.Comment, error) {
+	var last *grading.Comment
 	err := c.getAll(ctx, path, func(b []byte) error {
 		var page []apiComment
 		if err := json.Unmarshal(b, &page); err != nil {
@@ -322,7 +328,7 @@ func (c *Client) lastComment(ctx context.Context, path string) (*Comment, error)
 		}
 		for _, cm := range page {
 			if last == nil || !cm.CreatedAt.Before(last.CreatedAt) {
-				last = &Comment{Author: cm.User.Login, CreatedAt: cm.CreatedAt}
+				last = &grading.Comment{Author: cm.User.Login, CreatedAt: cm.CreatedAt}
 			}
 		}
 		return nil

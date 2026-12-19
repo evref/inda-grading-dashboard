@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"context"
@@ -27,15 +27,15 @@ func hold(t *testing.T, h func(port int) http.Handler) (int, func()) {
 
 func TestListenRecognisesARunningDashboard(t *testing.T) {
 	port, _ := hold(t, func(port int) http.Handler { return (&Server{now: time.Now}).Handler(port) })
-	if _, err := listen(t.Context(), port, false, io.Discard); !errors.Is(err, errAlreadyRunning) {
+	if _, err := Listen(t.Context(), port, false, io.Discard); !errors.Is(err, ErrAlreadyRunning) {
 		t.Fatalf("err = %v, want errAlreadyRunning", err)
 	}
 }
 
 func TestListenRefusesAPortHeldByAnotherProgram(t *testing.T) {
 	port, _ := hold(t, func(int) http.Handler { return http.NotFoundHandler() })
-	_, err := listen(t.Context(), port, false, io.Discard)
-	if err == nil || errors.Is(err, errAlreadyRunning) || !strings.Contains(err.Error(), "another program") {
+	_, err := Listen(t.Context(), port, false, io.Discard)
+	if err == nil || errors.Is(err, ErrAlreadyRunning) || !strings.Contains(err.Error(), "another program") {
 		t.Fatalf("err = %v, want port in use by another program", err)
 	}
 }
@@ -48,7 +48,7 @@ func TestListenWaitsForThePort(t *testing.T) {
 	said := make(chan string, 10)
 	got := make(chan error, 1)
 	go func() {
-		l, err := listen(t.Context(), port, true, writerFunc(func(s string) { said <- s }))
+		l, err := Listen(t.Context(), port, true, writerFunc(func(s string) { said <- s }))
 		if err == nil {
 			l.Close()
 		}
@@ -71,7 +71,7 @@ func TestListenWaitsForThePort(t *testing.T) {
 func TestListenStopsWaitingWhenCancelled(t *testing.T) {
 	port, _ := hold(t, func(int) http.Handler { return http.NotFoundHandler() })
 	ctx, cancel := context.WithCancel(t.Context())
-	_, err := listen(ctx, port, true, writerFunc(func(string) { cancel() }))
+	_, err := Listen(ctx, port, true, writerFunc(func(string) { cancel() }))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want cancelled", err)
 	}

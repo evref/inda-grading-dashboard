@@ -1,4 +1,5 @@
-package main
+// Package server serves the dashboard's page and its local API.
+package server
 
 import (
 	"context"
@@ -10,41 +11,61 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/evref/inda-grading-dashboard/internal/config"
+	"github.com/evref/inda-grading-dashboard/internal/grading"
+	"github.com/evref/inda-grading-dashboard/internal/snapshot"
 )
 
 //go:embed page.html
 var pageHTML []byte
 
+// SyncFunc fetches a new snapshot, reporting to p as results arrive.
+type SyncFunc func(ctx context.Context, prev *snapshot.Snapshot, scope snapshot.SyncScope, p snapshot.Progress) (*snapshot.Snapshot, error)
+
 // Server holds the current snapshot and the state of any running sync.
 type Server struct {
 	cachePath string
-	sync      func(ctx context.Context, prev *Snapshot, scope SyncScope, p Progress) (*Snapshot, error)
-	settings  func() (Settings, error) // read on every poll, so edits show without a restart
+	sync      SyncFunc
+	settings  func() (config.Settings, error) // read on every poll, so edits show without a restart
 	now       func() time.Time
 	ctx       context.Context // cancels a running sync on shutdown
 
 	mu       sync.Mutex
-	snapshot *Snapshot // the last completed sync
-	live     *Snapshot // the grid of a running sync, once it has one
-	fetching []bool    // per cell of live: still waiting on GitHub
+	snapshot *snapshot.Snapshot // the last completed sync
+	live     *snapshot.Snapshot // the grid of a running sync, once it has one
+	fetching []bool             // per cell of live: still waiting on GitHub
 	running  bool
 	done     int
 	total    int
 	lastErr  string
 }
 
+// New returns a Server showing the snapshot cached at cachePath, if there is one.
+// Cancelling ctx stops a running sync.
+func New(ctx context.Context, cachePath string, settings func() (config.Settings, error), sync SyncFunc) *Server {
+	return &Server{
+		cachePath: cachePath,
+		sync:      sync,
+		settings:  settings,
+		now:       time.Now,
+		ctx:       ctx,
+		snapshot:  snapshot.LoadCache(cachePath),
+	}
+}
+
 // CellView is a cell as the page draws it, worked out at request time so a komp
 // can become overdue without a sync (spec 3.4).
 type CellView struct {
-	Student    string  `json:"student"`
-	Task       int     `json:"task"`
-	Status     Status  `json:"status"`
-	Answered   bool    `json:"answered"`
-	Overdue    bool    `json:"overdue"`
-	Fetching   bool    `json:"fetching"`
-	URL        string  `json:"url,omitempty"`
-	RepoExists bool    `json:"repo_exists"`
-	Issues     []Issue `json:"issues"`
+	Student    string          `json:"student"`
+	Task       int             `json:"task"`
+	Status     grading.Status  `json:"status"`
+	Answered   bool            `json:"answered"`
+	Overdue    bool            `json:"overdue"`
+	Fetching   bool            `json:"fetching"`
+	URL        string          `json:"url,omitempty"`
+	RepoExists bool            `json:"repo_exists"`
+	Issues     []grading.Issue `json:"issues"`
 }
 
 // State is the page's whole view of the world.
@@ -72,17 +93,17 @@ type State struct {
 }
 
 // BuildCellView applies the status, answered, overdue and click rules to one cell.
-func BuildCellView(c Cell, teachers []string, now time.Time) CellView {
-	status, open := CellStatus(c.Issues)
+func BuildCellView(c snapshot.Cell, teachers []string, now time.Time) CellView {
+	status, open := grading.CellStatus(c.Issues)
 	v := CellView{Student: c.Student, Task: c.Task, Status: status, RepoExists: c.RepoExists, Issues: c.Issues}
 	if v.Issues == nil {
-		v.Issues = []Issue{}
+		v.Issues = []grading.Issue{}
 	}
 	switch {
 	case open != nil:
 		v.URL = open.URL
-		if status == StatusKomp {
-			v.Answered, v.Overdue = KompFlags(*open, teachers, now)
+		if status == grading.StatusKomp {
+			v.Answered, v.Overdue = grading.KompFlags(*open, teachers, now)
 		}
 	case c.RepoExists:
 		v.URL = c.RepoURL + "/issues"
@@ -91,7 +112,7 @@ func BuildCellView(c Cell, teachers []string, now time.Time) CellView {
 }
 
 func (s *Server) state() State {
-	var set Settings
+	var set config.Settings
 	var setErr error
 	if s.settings != nil {
 		set, setErr = s.settings()
@@ -128,7 +149,7 @@ func (s *Server) state() State {
 		if v.Overdue {
 			st.Counts.Overdue++
 		}
-		if v.Status == StatusFix {
+		if v.Status == grading.StatusFix {
 			st.Counts.Fix++
 		}
 		st.Cells = append(st.Cells, v)
@@ -137,7 +158,7 @@ func (s *Server) state() State {
 }
 
 // startSync begins a sync of scope unless one is running.
-func (s *Server) startSync(scope SyncScope) bool {
+func (s *Server) startSync(scope snapshot.SyncScope) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.running {
@@ -148,10 +169,10 @@ func (s *Server) startSync(scope SyncScope) bool {
 	return true
 }
 
-func (s *Server) runSync(prev *Snapshot, scope SyncScope) {
+func (s *Server) runSync(prev *snapshot.Snapshot, scope snapshot.SyncScope) {
 	snap, err := s.sync(s.ctx, prev, scope, s)
 	if err == nil {
-		err = SaveCache(s.cachePath, snap)
+		err = snapshot.SaveCache(s.cachePath, snap)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -164,7 +185,7 @@ func (s *Server) runSync(prev *Snapshot, scope SyncScope) {
 }
 
 // SyncStarted shows the running sync's grid in place of the last completed one.
-func (s *Server) SyncStarted(grid *Snapshot, fetching []int) {
+func (s *Server) SyncStarted(grid *snapshot.Snapshot, fetching []int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.live, s.total = grid, len(fetching)
@@ -175,7 +196,7 @@ func (s *Server) SyncStarted(grid *Snapshot, fetching []int) {
 }
 
 // CellFetched puts one repo's fresh issues on the running sync's grid.
-func (s *Server) CellFetched(index int, issues []Issue) {
+func (s *Server) CellFetched(index int, issues []grading.Issue) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.live.Cells[index].Issues = issues
@@ -216,13 +237,13 @@ func (s *Server) Handler(port int) http.Handler {
 		w.Write(body)
 	})
 	mux.HandleFunc("POST /api/sync", func(w http.ResponseWriter, r *http.Request) {
-		scope := ScopeGraded
+		scope := snapshot.ScopeGraded
 		switch r.URL.Query().Get("scope") {
 		case "":
 		case "ungraded":
-			scope = ScopeUngraded
+			scope = snapshot.ScopeUngraded
 		case "all":
-			scope = ScopeAll
+			scope = snapshot.ScopeAll
 		default:
 			http.Error(w, "unknown sync scope", http.StatusBadRequest)
 			return

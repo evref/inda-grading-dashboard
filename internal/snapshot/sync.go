@@ -1,4 +1,5 @@
-package main
+// Package snapshot builds the grid of every student and task from GitHub, and caches it.
+package snapshot
 
 import (
 	"context"
@@ -9,10 +10,10 @@ import (
 	"strings"
 	"sync"
 	"time"
-)
 
-// maxConcurrent caps requests in flight during a sync (spec 4).
-const maxConcurrent = 8
+	"github.com/evref/inda-grading-dashboard/internal/github"
+	"github.com/evref/inda-grading-dashboard/internal/grading"
+)
 
 var taskRepo = regexp.MustCompile(`^(.+)-task-([1-9][0-9]*)$`)
 
@@ -22,13 +23,13 @@ type Progress interface {
 	// it stands (the receiver owns it) and the indexes of the cells being fetched.
 	SyncStarted(grid *Snapshot, fetching []int)
 	// CellFetched is called for each repo fetched. It may be called concurrently.
-	CellFetched(index int, issues []Issue)
+	CellFetched(index int, issues []grading.Issue)
 }
 
 type noProgress struct{}
 
-func (noProgress) SyncStarted(*Snapshot, []int) {}
-func (noProgress) CellFetched(int, []Issue)     {}
+func (noProgress) SyncStarted(*Snapshot, []int)     {}
+func (noProgress) CellFetched(int, []grading.Issue) {}
 
 // SyncScope says which repos a sync fetches (spec 4).
 type SyncScope string
@@ -43,7 +44,7 @@ const (
 // prev. With no usable prev, every repo is fetched whatever the scope. Any failure
 // returns an error and no snapshot, so the caller keeps its old data (spec 4:
 // all-or-nothing).
-func RunSync(ctx context.Context, c *Client, org string, students []string, prev *Snapshot, scope SyncScope, now time.Time, progress Progress) (*Snapshot, error) {
+func RunSync(ctx context.Context, c *github.Client, org string, students []string, prev *Snapshot, scope SyncScope, now time.Time, progress Progress) (*Snapshot, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if progress == nil {
@@ -63,7 +64,7 @@ func RunSync(ctx context.Context, c *Client, org string, students []string, prev
 		student string
 		task    int
 	}
-	found := map[key]Repo{}
+	found := map[key]github.Repo{}
 	taskSet := map[int]bool{}
 	for _, r := range repos {
 		m := taskRepo.FindStringSubmatch(r.Name)
@@ -82,7 +83,7 @@ func RunSync(ctx context.Context, c *Client, org string, students []string, prev
 		taskSet[task] = true
 	}
 
-	cached := map[key][]Issue{}
+	cached := map[key][]grading.Issue{}
 	graded := map[int]bool{}
 	if prev == nil || prev.Org != org {
 		scope = ScopeAll
@@ -101,8 +102,8 @@ func RunSync(ctx context.Context, c *Client, org string, students []string, prev
 		case ScopeUngraded:
 			return !graded[k.task]
 		}
-		status, _ := CellStatus(cached[k])
-		return graded[k.task] && status != StatusPass
+		status, _ := grading.CellStatus(cached[k])
+		return graded[k.task] && status != grading.StatusPass
 	}
 
 	tasks := make([]int, 0, len(taskSet))
@@ -115,7 +116,7 @@ func RunSync(ctx context.Context, c *Client, org string, students []string, prev
 	cells := make([]Cell, 0, len(students)*len(tasks))
 	for _, t := range tasks {
 		for _, s := range students {
-			cell := Cell{Student: s, Task: t, Issues: []Issue{}}
+			cell := Cell{Student: s, Task: t, Issues: []grading.Issue{}}
 			if r, ok := found[key{s, t}]; ok {
 				cell.RepoExists, cell.RepoURL = true, r.URL
 				if issues := cached[key{s, t}]; issues != nil {
@@ -130,7 +131,7 @@ func RunSync(ctx context.Context, c *Client, org string, students []string, prev
 	}
 
 	snapshot := &Snapshot{
-		Version:  cacheVersion,
+		Version:  CacheVersion,
 		SyncedAt: now.UTC(),
 		Org:      org,
 		Students: students,
@@ -145,7 +146,7 @@ func RunSync(ctx context.Context, c *Client, org string, students []string, prev
 		wg       sync.WaitGroup
 		errOnce  sync.Once
 		firstErr error
-		sem      = make(chan struct{}, maxConcurrent)
+		sem      = make(chan struct{}, github.MaxConcurrent)
 	)
 loop:
 	for _, i := range toFetch {
