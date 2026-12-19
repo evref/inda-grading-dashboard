@@ -1,0 +1,98 @@
+# Agent guide
+
+A local, read-only dashboard of INDA grading status per student and task. It is one Go binary (standard library only) with one embedded HTML page. Users are TAs, each running their own copy on macOS.
+
+`README.md` is the user guide. `SPEC.md` defines the behaviour and is the source of truth; code comments cite its sections.
+
+## Hard rules
+
+- **Never write to GitHub.** Only `GET` requests, all through `Client.get` and `getOnlyTransport` in `github.go`. The repobee token can probably write, so don't bypass or weaken this path. GraphQL is out because it needs `POST`.
+- **Never expose the token.** Don't print, log, cache or send it to the browser. Don't open or print the repobee config; check only that it exists, and let the program report missing keys.
+- **Never commit student data.** No real KTH ids, grades or student lists in code, tests, docs or commits. Tests use made-up names such as `alice` (student) and `carol` (teacher).
+- **Stay local.** Bind to `127.0.0.1` only, and keep the `Host` and `Origin` checks in `Server.Handler`.
+- **Contact GitHub only on a user-started sync**, never on page load, at startup or on a timer.
+- **Syncs are all-or-nothing.** If any request fails, the old cache stays.
+- **No third-party Go modules.**
+
+## Set it up for a user
+
+1. Check the prerequisites: macOS, `go version` at least the version in `go.mod`, and that `~/Library/Application Support/repobee/config.ini` exists. If it doesn't, the user must set up repobee; don't ask them to paste a token into the chat.
+2. Ask the user for their KTH GitHub login and the absolute path of their student list (one KTH id per line, blank lines ignored, no comments or extra columns). You don't need to read the list yourself.
+3. Run `make settings`. It creates `~/.config/inda-dashboard/settings.json` and never overwrites an existing one.
+4. Fill in `teachers` (a list with at least the user's own login) and `students_file` there. The path must be absolute or start with `~/`.
+5. Run `make test && make build`.
+6. Start it with `./inda-dashboard --no-open`. It blocks, so run it in the background. Check it with `curl -s http://127.0.0.1:4748/_inda/identity`, which answers `{"name":"inda-dashboard"}`.
+7. Ask the user to open http://127.0.0.1:4748 and press **Sync**. Settings problems show on the page at once. A missing repobee config or student list is only reported by the sync.
+8. Only if the user wants it always on: stop the copy from step 6, then run `make install-agent`. This installs to `~/.local/bin` and adds a launchd agent that starts at login.
+
+Setup needs no source edits. Never put a user's login or paths in tracked files.
+
+## Settings
+
+`~/.config/inda-dashboard/settings.json`, loaded and checked by `LoadSettings` in `settings.go`. It is re-read on every poll and sync, so edits need no restart. Unknown keys are errors.
+
+| Key | Use |
+|---|---|
+| `teachers` | Required. List of GitHub logins whose comments count as a teacher's; normally the TA's own. No logins are built in |
+| `students_file` | Required. `--students <path>` replaces it for a single run |
+| `workbench_url` | Optional. Shows an **Assessment workbench** link to a separate local program that isn't in this repo. Leave it out unless the user has that program |
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `make build` | Builds `./inda-dashboard` |
+| `make settings` | Creates the settings file if there is none |
+| `make test` | Runs all tests; needs neither GitHub nor a repobee config |
+| `go vet ./...` | Static checks |
+| `go test -run '^$' -bench .` | Benchmarks for repo listing and state polls |
+| `make install` | Builds, copies to `~/.local/bin`, restarts the launchd agent if it is installed |
+| `make install-agent` / `make uninstall-agent` | Adds or removes the launchd agent |
+
+Flags: `--port <n>` (default 4748), `--no-open`, `--wait` (wait for a taken port; used by launchd), `--students <path>`.
+
+If a dashboard already holds the port, a second one opens that one in the browser (unless `--no-open`) and exits. To try a new build beside it, use another port. Both copies share the same cache file.
+
+## Code map
+
+| File | Contents |
+|---|---|
+| `main.go` | Flags, wiring, startup and shutdown |
+| `settings.go` | The TA's own settings file |
+| `config.go` | Repobee config and student list |
+| `github.go` | Read-only GitHub client: paging, error messages, grading issues, last komp comment |
+| `sync.go` | `RunSync`: finds tasks, picks repos by scope, fetches at most 8 at a time |
+| `grading.go` | Grading rules: teacher check, titles, cell status, answered and overdue |
+| `cache.go` | `Snapshot`, and loading and saving the cache |
+| `server.go` | Sync state, JSON for the page, HTTP handlers |
+| `listen.go` | Taking the port and recognising a running dashboard |
+| `page.html` | The whole UI, embedded at build time, so rebuild after editing it |
+| `launchd/`, `Makefile` | Autostart and install |
+| `*_test.go` | Tests and benchmarks, against a fake GitHub server |
+
+**Sync:** `POST /api/sync` → `Server.startSync` → `RunSync` → `Client` → `SaveCache`. Cells reach the page as they arrive, through the `Progress` interface.
+
+**Display:** the page polls `GET /api/state`. Status, answered and overdue are worked out on each request and never cached, so changing `teachers` needs no new sync. Titles are filtered during a sync, so changing which titles count does need one.
+
+## HTTP endpoints
+
+| Endpoint | Answer |
+|---|---|
+| `GET /` | The page |
+| `GET /api/state` | The grid and sync progress as JSON, with an `ETag`; `304` if unchanged |
+| `POST /api/sync` | Starts a sync of graded tasks; `?scope=ungraded` or `?scope=all` for the others. `202` if started, `409` if one is running |
+| `GET /_inda/identity` | Identifies the program |
+
+`POST /api/sync` is the local server's own endpoint; the sync itself only sends `GET` to GitHub.
+
+## Making changes
+
+- Update `SPEC.md` when behaviour changes, and `README.md` when setup or use changes.
+- Add or update tests for grading rules, sync scope and anything in the hard rules.
+- If you change the cached structs incompatibly, raise `cacheVersion` in `cache.go`. Old caches are then ignored and the user has to sync again.
+- Run `go vet ./... && make test` before you finish.
+
+## Known limits
+
+- macOS only: the repobee path, the `open` command and launchd.
+- `.beads/` is the maintainer's issue tracker. You don't need it to use or change the dashboard.

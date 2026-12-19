@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grading · INDA</title>
+<style>
+  :root {
+    --bg: #fafaf9; --fg: #1c1917; --muted: #78716c; --line: #e7e5e4; --card: #fff; --warn: #c2410c;
+    --empty: #ebedf0; --pass: #40a95a; --komp: #facc15; --fail: #dc2626; --fix: #a8a29e; --fixfg: #1c1917;
+    --overdue: #9a3412; --answered: #1d4ed8;
+    --pop: #1c1917; --popfg: #fafaf9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --fg: #e7e5e4; --muted: #8b949e; --line: #2a2f37; --card: #161a20; --warn: #f97316;
+      --empty: #1f242c; --pass: #26a641; --komp: #e3b341; --fail: #da3633; --fix: #6e7681; --fixfg: #fff;
+      --overdue: #fff; --answered: #60a5fa;
+      --pop: #e7e5e4; --popfg: #0f1115;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 -apple-system, system-ui, sans-serif; padding: 24px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0; }
+  .syncbox { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  #synced { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #error { color: var(--warn); font-size: 12px; flex-basis: 100%; text-align: right; }
+  #error:empty { display: none; }
+  button { font: inherit; font-size: 13px; font-weight: 500; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { color: var(--muted); cursor: default; }
+  .split { position: relative; display: inline-flex; }
+  .split > button:hover:not(:disabled), .split > button:focus-visible { position: relative; z-index: 1; }
+  #sync { border-radius: 6px 0 0 6px; }
+  #syncmore { display: flex; align-items: center; border-radius: 0 6px 6px 0; margin-left: -1px; padding: 5px 7px; }
+  #syncmore svg { width: 10px; height: 10px; display: block; }
+  #syncmenu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.15); white-space: nowrap; }
+  #syncmenu button { display: block; width: 100%; text-align: left; border: 0; border-radius: 5px; padding: 5px 8px; background: none; }
+  #syncmenu button:hover, #syncmenu button:focus-visible { background: var(--empty); }
+  #syncmenu small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  #wrap { overflow: auto; max-height: calc(100vh - 190px); }
+  table { border-collapse: separate; border-spacing: 3px; margin: 0 auto; }
+  th { font-weight: 400; color: var(--muted); font-size: 12px; background: var(--card); }
+  thead th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; padding-bottom: 6px; }
+  thead th { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  tbody th { position: sticky; left: 0; z-index: 1; text-align: right; padding-right: 8px; white-space: nowrap; }
+  thead th.corner { left: 0; z-index: 3; }
+  td { padding: 0; }
+  .c { display: flex; align-items: center; justify-content: center; width: 48px; height: 24px; border-radius: 5px; background: var(--empty); text-decoration: none; font-weight: 700; font-size: 13px; }
+  .c:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+  a.c:hover { filter: brightness(.92); }
+  .pass { background: var(--pass); }
+  .komp { background: var(--komp); }
+  .fail { background: var(--fail); }
+  .fix { background: var(--fix); color: var(--fixfg); }
+  .overdue { box-shadow: inset 0 0 0 3px var(--overdue); }
+  .answered { box-shadow: inset 0 0 0 3px var(--answered); }
+  .fetching { animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .fetching { animation: none; opacity: .5; } }
+
+  .legend { display: flex; gap: 6px 16px; align-items: center; color: var(--muted); font-size: 12px; margin-top: 14px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .legend .c { width: 14px; height: 14px; border-radius: 3px; font-size: 10px; }
+  .legend .overdue { box-shadow: inset 0 0 0 2px var(--overdue); }
+  .legend .answered { box-shadow: inset 0 0 0 2px var(--answered); }
+
+  .emptystate { padding: 48px 16px; text-align: center; color: var(--muted); }
+
+  #pop { position: fixed; z-index: 10; width: 320px; max-width: calc(100vw - 16px); background: var(--pop); color: var(--popfg); border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.35; pointer-events: none; display: none; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  #pop h4 { margin: 0; font-size: 13px; display: flex; justify-content: space-between; gap: 12px; }
+  #pop h4 span { font-weight: 400; opacity: .6; }
+  #pop .st { margin-top: 2px; font-weight: 500; }
+  #pop .st.alert { color: #fb923c; }
+  #pop .st.answered { color: #93c5fd; box-shadow: none; }
+  #pop .s { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(128,128,128,.3); }
+  #pop .meta { font-size: 11px; opacity: .6; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  #pop .sum { font-weight: 500; }
+  #pop .k { opacity: .6; margin-top: 8px; font-size: 12px; }
+  @media (prefers-color-scheme: dark) { #pop .st.alert { color: #c2410c; } #pop .st.answered { color: #1d4ed8; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Grading</h1>
+    <p class="sub" id="sub">INDA</p>
+    <p class="sub" id="workbench" hidden><a target="_blank" rel="noopener noreferrer">Assessment workbench</a></p>
+  </div>
+  <div class="syncbox">
+    <span id="synced"></span>
+    <div class="split" id="syncgroup">
+      <button id="sync" type="button" title="Fetch graded tasks, except cells already Pass">Sync</button>
+      <button id="syncmore" type="button" aria-label="More sync options" aria-haspopup="menu" aria-expanded="false" aria-controls="syncmenu">
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div id="syncmenu" role="menu" hidden>
+        <button id="syncungraded" type="button" role="menuitem">Sync ungraded tasks<small>Fetches tasks with no grades yet</small></button>
+        <button id="syncall" type="button" role="menuitem">Sync all<small>Fetches every repo, including cells already Pass</small></button>
+      </div>
+    </div>
+    <div id="error" role="status"></div>
+  </div>
+</header>
+<main class="card" id="main"></main>
+<div id="pop" role="tooltip"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const LABELS = { pass: "Pass", komp: "Komp", fail: "Fail", none: "No grade", fix: "Needs fixing" };
+let state = null, etag = "", lastShape = "", lastLegend = "", timer = null, popKey = null;
+let cells = new Map(), nodes = new Map();
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function plural(n, unit) { return n + " " + unit + (n === 1 ? "" : "s"); }
+
+function ago(date) {
+  const min = Math.floor((Date.now() - date.getTime()) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return plural(min, "minute") + " ago";
+  const h = Math.floor(min / 60);
+  if (h < 24) return plural(h, "hour") + " ago";
+  return plural(Math.floor(h / 24), "day") + " ago";
+}
+
+function stamp(date) {
+  const d = date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const t = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return d + " " + t;
+}
+
+function age(date) {
+  const days = Math.floor((Date.now() - date.getTime()) / 86400000);
+  return days === 0 ? "today" : plural(days, "day") + " old";
+}
+
+function fixReason(c) {
+  const open = c.issues.filter((i) => i.state === "open").length;
+  return open === 0
+    ? "Has a grading issue, but none are open"
+    : open + " open grading issues, only one is allowed";
+}
+
+function statusLine(c) {
+  if (c.status === "fix") return { text: "Needs fixing: " + fixReason(c), alert: true };
+  if (c.answered) return { text: "Komp, the student has answered", cls: "answered" };
+  if (c.overdue) return { text: "Komp, overdue: no answer from the student in a week", alert: true };
+  if (c.status === "none" && !c.repo_exists) return { text: "Repo is missing", alert: false };
+  return { text: LABELS[c.status], alert: false };
+}
+
+function showPop(target, c) {
+  popKey = c.student + "/" + c.task;
+  const pop = $("pop");
+  pop.replaceChildren();
+  const h = el("h4", "", c.student);
+  h.append(el("span", "", "task-" + c.task));
+  pop.append(h);
+  const line = statusLine(c);
+  pop.append(el("div", "st" + (line.alert ? " alert" : "") + (line.cls ? " " + line.cls : ""), line.text));
+  if (c.fetching) pop.append(el("div", "meta", "Fetching from GitHub…"));
+  for (const i of c.issues) {
+    const s = el("div", "s");
+    s.append(el("div", "sum", i.title.trim() + " #" + i.number + " · " + i.state));
+    const created = new Date(i.created_at);
+    s.append(el("div", "meta", "by " + i.author + " · " + stamp(created) + " · " + age(created)));
+    if (i.last_comment) {
+      const lc = i.last_comment, at = new Date(lc.created_at);
+      s.append(el("div", "meta", "last comment by " + lc.author + " · " + stamp(at) + " · " + ago(at)));
+    }
+    pop.append(s);
+  }
+  pop.style.display = "block";
+  const r = target.getBoundingClientRect(), p = pop.getBoundingClientRect();
+  let left = r.right + 8, top = r.top;
+  if (left + p.width > innerWidth - 8) left = r.left - p.width - 8;
+  if (left < 8) left = 8;
+  if (top + p.height > innerHeight - 8) top = innerHeight - p.height - 8;
+  pop.style.left = left + "px";
+  pop.style.top = Math.max(8, top) + "px";
+}
+
+function hidePop() {
+  popKey = null;
+  $("pop").style.display = "none";
+}
+
+function cellEl(c) {
+  const cls = "c " + c.status + (c.answered ? " answered" : "") + (c.overdue ? " overdue" : "") + (c.fetching ? " fetching" : "");
+  const node = c.url ? el("a", cls) : el("span", cls);
+  if (c.url) {
+    node.href = c.url;
+    node.target = "_blank";
+    node.rel = "noopener noreferrer";
+  }
+  if (c.status === "fix") node.textContent = "!";
+  node.setAttribute("aria-label", c.student + ", task " + c.task + ": " + statusLine(c).text + (c.fetching ? ", fetching" : ""));
+  node.dataset.key = c.student + "/" + c.task;
+  return node;
+}
+
+function legendItem(cls, label, count) {
+  const s = el("span");
+  const swatch = el("span", "c " + cls, cls.startsWith("fix") ? "!" : undefined);
+  s.append(swatch, label);
+  if (count !== undefined) s.append(el("b", "", String(count)));
+  return s;
+}
+
+function renderGrid(s) {
+  const shape = JSON.stringify([s.org, s.students, s.tasks]);
+  if (shape === lastShape) patchCells(s); else buildGrid(s, shape);
+  renderLegend(s);
+}
+
+// Replaces only the cells that changed, so a sync doesn't disturb scrolling or
+// the popup.
+function patchCells(s) {
+  for (const c of s.cells) {
+    const key = c.student + "/" + c.task;
+    if (JSON.stringify(cells.get(key)) === JSON.stringify(c)) continue;
+    cells.set(key, c);
+    const old = nodes.get(key), fresh = cellEl(c);
+    const focused = document.activeElement === old, showing = popKey === key;
+    old.replaceWith(fresh);
+    nodes.set(key, fresh);
+    if (focused) fresh.focus();
+    if (showing) showPop(fresh, c);
+  }
+}
+
+function buildGrid(s, shape) {
+  lastShape = shape;
+  lastLegend = "";
+  hidePop();
+
+  const main = $("main");
+  main.replaceChildren();
+  $("sub").textContent = s.org + " · " + plural(s.students.length, "student") + " · " + plural(s.tasks.length, "task");
+
+  cells = new Map(s.cells.map((c) => [c.student + "/" + c.task, c]));
+  nodes = new Map();
+  const wrap = el("div"); wrap.id = "wrap";
+  const table = el("table"), thead = el("thead"), hr = el("tr");
+  const corner = el("th", "corner"); corner.setAttribute("aria-label", "Student");
+  hr.append(corner);
+  for (const t of s.tasks) {
+    const th = el("th", "", "task-" + t); th.scope = "col";
+    hr.append(th);
+  }
+  thead.append(hr);
+  const tbody = el("tbody");
+  for (const st of s.students) {
+    const tr = el("tr"), th = el("th", "", st);
+    th.scope = "row";
+    tr.append(th);
+    for (const t of s.tasks) {
+      const td = el("td");
+      const node = cellEl(cells.get(st + "/" + t));
+      nodes.set(st + "/" + t, node);
+      td.append(node);
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  wrap.append(table);
+  const legend = el("div", "legend"); legend.id = "legend";
+  main.append(wrap, legend);
+}
+
+function renderLegend(s) {
+  const fetching = s.cells.some((c) => c.fetching);
+  const key = JSON.stringify([s.counts, fetching]);
+  if (key === lastLegend) return;
+  lastLegend = key;
+  $("legend").replaceChildren(
+    legendItem("pass", "Pass"),
+    legendItem("komp", "Komp"),
+    legendItem("komp answered", "Komp, student answered", s.counts.answered),
+    legendItem("komp overdue", "Komp overdue", s.counts.overdue),
+    legendItem("fail", "Fail"),
+    legendItem("none", "No grade"),
+    legendItem("fix", "Needs fixing", s.counts.fix),
+    ...(fetching ? [legendItem("fetching", "Fetching")] : []),
+  );
+}
+
+function renderEmpty() {
+  if (lastShape === "empty") return;
+  lastShape = "empty";
+  hidePop();
+  $("main").replaceChildren(el("div", "emptystate", "No data yet. Press Sync to fetch grades from GitHub."));
+}
+
+function renderHeader(s) {
+  const btn = $("sync");
+  btn.disabled = $("syncmore").disabled = s.sync.running;
+  if (s.sync.running) toggleMenu(false);
+  btn.textContent = !s.sync.running ? "Sync"
+    : s.sync.total ? "Syncing " + s.sync.done + "/" + s.sync.total + " repos"
+    : "Syncing…";
+  if (s.synced_at) {
+    const d = new Date(s.synced_at);
+    $("synced").textContent = "Last synced " + ago(d) + " · " + stamp(d);
+  } else {
+    $("synced").textContent = "Never synced";
+  }
+  $("workbench").hidden = !s.workbench_url;
+  if (s.workbench_url) $("workbench").firstElementChild.href = s.workbench_url;
+  $("error").textContent = s.sync.error ? "Sync failed, showing the previous data. " + s.sync.error : "";
+  if (s.sync.error && !s.has_data) $("error").textContent = "Sync failed. " + s.sync.error;
+  if (s.settings_error && !s.sync.error) $("error").textContent = "Settings problem: " + s.settings_error;
+}
+
+// Polls only while the tab is visible: coming back to it refreshes at once.
+async function refresh() {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  try {
+    const res = await fetch("/api/state", etag ? { headers: { "If-None-Match": etag } } : {});
+    const changed = res.status !== 304;
+    if (changed) {
+      if (!res.ok) throw new Error("status " + res.status);
+      state = await res.json();
+    }
+    renderHeader(state); // always: "Last synced … ago" moves on its own
+    if (changed) {
+      if (state.has_data) renderGrid(state); else renderEmpty();
+      etag = res.headers.get("ETag") || ""; // only once it's drawn
+    }
+    timer = setTimeout(refresh, state.sync.running ? 150 : 30000);
+  } catch {
+    $("error").textContent = "Lost contact with the dashboard server.";
+    timer = setTimeout(refresh, 5000);
+  }
+}
+
+function toggleMenu(open) {
+  $("syncmenu").hidden = !open;
+  $("syncmore").setAttribute("aria-expanded", String(open));
+}
+
+async function startSync(url) {
+  toggleMenu(false);
+  $("sync").disabled = $("syncmore").disabled = true;
+  try { await fetch(url, { method: "POST" }); } catch {}
+  refresh();
+}
+
+$("sync").addEventListener("click", () => startSync("/api/sync"));
+$("syncungraded").addEventListener("click", () => startSync("/api/sync?scope=ungraded"));
+$("syncall").addEventListener("click", () => startSync("/api/sync?scope=all"));
+$("syncmore").addEventListener("click", () => {
+  const open = $("syncmenu").hidden;
+  toggleMenu(open);
+  if (open) $("syncungraded").focus();
+});
+document.addEventListener("click", (e) => {
+  if (!$("syncgroup").contains(e.target)) toggleMenu(false);
+});
+$("syncmenu").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  (document.activeElement.id === "syncall" ? $("syncungraded") : $("syncall")).focus();
+});
+$("syncgroup").addEventListener("focusout", (e) => {
+  if (e.relatedTarget && !$("syncgroup").contains(e.relatedTarget)) toggleMenu(false);
+});
+
+function cellFrom(e) { return e.target.closest && e.target.closest(".c[data-key]"); }
+for (const [on, off] of [["mouseover", "mouseout"], ["focusin", "focusout"]]) {
+  document.addEventListener(on, (e) => {
+    const t = cellFrom(e);
+    if (t) showPop(t, cells.get(t.dataset.key));
+  });
+  document.addEventListener(off, (e) => { if (cellFrom(e)) hidePop(); });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  hidePop();
+  if (!$("syncmenu").hidden) {
+    toggleMenu(false);
+    $("syncmore").focus();
+  }
+});
+
+document.addEventListener("visibilitychange", refresh);
+
+refresh();
+</script>
+</body>
+</html>

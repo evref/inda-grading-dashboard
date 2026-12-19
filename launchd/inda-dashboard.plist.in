@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Rendered by `make install-agent`: keeps the INDA dashboard running at login. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.inda.dashboard</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>@PREFIX@/inda-dashboard</string>
+		<string>--no-open</string>
+		<!-- Exiting while something else holds the port would make KeepAlive restart it every 10 seconds. -->
+		<string>--wait</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>@HOME@/.cache/inda-dashboard/dashboard.log</string>
+	<key>StandardErrorPath</key>
+	<string>@HOME@/.cache/inda-dashboard/dashboard.log</string>
+</dict>
+</plist>
